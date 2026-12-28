@@ -165,6 +165,28 @@ button[aria-pressed="true"] {
   display: none;
 }
 
+.overlay-card.is-bottom {
+  top: auto;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  padding: 12px 16px;
+}
+
+.overlay-card.is-bottom .overlay-title {
+  font-size: 1.1rem;
+  margin-bottom: 6px;
+}
+
+.overlay-card.is-bottom .overlay-body {
+  gap: 4px;
+}
+
+.overlay-card.is-bottom .overlay-cta {
+  margin-top: 6px;
+  padding: 7px 14px;
+}
+
 .overlay-title {
   margin: 0 0 12px;
   font-size: 1.35rem;

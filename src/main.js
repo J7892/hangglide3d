@@ -259,6 +259,13 @@ function renderOverlay() {
   }
 
   overlayCard.classList.remove('is-hidden');
+  const placeAtBottom =
+    state === 'flight_summary' ||
+    state === 'level_clear' ||
+    state === 'turn_handoff' ||
+    state === 'game_over' ||
+    state === 'victory';
+  overlayCard.classList.toggle('is-bottom', placeAtBottom);
   overlayBody.innerHTML = '';
 
   if (state === 'title') {
