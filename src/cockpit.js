@@ -278,14 +278,177 @@ export function createParagliderCockpit() {
   };
 }
 
+function createLimb(p1, p2, rTop, rBot, mat) {
+  const dir = new THREE.Vector3().subVectors(p2, p1);
+  const len = dir.length();
+  const geo = new THREE.CylinderGeometry(rTop, rBot, len, 8);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return mesh;
+}
+
+/**
+ * Articulated humanlike pilot figure (prone for hang glider, seated for paraglider).
+ */
+function createHumanPilot(pose, suitColor, helmetColor) {
+  const pilot = new THREE.Group();
+
+  const jacketMat = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.65 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x262b36, roughness: 0.78 });
+  const harnessMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.85 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x16161a, roughness: 0.7 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x202228, roughness: 0.8 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xdba886, roughness: 0.65 });
+  const helmetMat = new THREE.MeshStandardMaterial({ color: helmetColor, roughness: 0.32, metalness: 0.15 });
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0x111722, roughness: 0.12, metalness: 0.8 });
+
+  // Head + Helmet + Visor
+  const headGroup = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), helmetMat);
+  skull.scale.set(0.95, 1.05, 1.1);
+  headGroup.add(skull);
+
+  const visor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.245, 12, 8, -Math.PI * 0.38, Math.PI * 0.76, Math.PI * 0.28, Math.PI * 0.36),
+    visorMat
+  );
+  visor.rotation.y = Math.PI;
+  visor.position.set(0, 0.01, -0.04);
+  headGroup.add(visor);
+
+  const chin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.16), skinMat);
+  chin.position.set(0, -0.17, -0.11);
+  headGroup.add(chin);
+
+  if (pose === 'prone') {
+    // Prone Hang Glider pilot suspended beneath the delta wing
+    // Torso (horizontal along Z: shoulders at z = -0.65, hips at z = +0.25)
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.68, 6, 10), jacketMat);
+    torso.rotation.x = Math.PI / 2;
+    torso.scale.set(1.22, 1.0, 0.82);
+    torso.position.set(0, -1.25, -0.18);
+    pilot.add(torso);
+
+    // Aerodynamic harness pack on back
+    const harness = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.8, 6, 10), harnessMat);
+    harness.rotation.x = Math.PI / 2;
+    harness.scale.set(1.05, 1.0, 0.7);
+    harness.position.set(0, -1.14, 0.02);
+    pilot.add(harness);
+
+    // Hang strap connecting harness back to keel apex
+    pilot.add(
+      createTubeBetween(
+        new THREE.Vector3(0, -1.0, -0.22),
+        new THREE.Vector3(0, 0.12, -0.22),
+        0.04,
+        harnessMat
+      )
+    );
+
+    // Head angled forward looking ahead
+    headGroup.position.set(0, -1.18, -0.92);
+    headGroup.rotation.x = 0.25;
+    pilot.add(headGroup);
+
+    // Neck
+    pilot.add(
+      createLimb(new THREE.Vector3(0, -1.24, -0.62), new THREE.Vector3(0, -1.2, -0.78), 0.1, 0.11, skinMat)
+    );
+
+    // Arms reaching forward/down to grip the A-frame control bar (y = -1.65, z = -1.15)
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Vector3(side * 0.34, -1.24, -0.58);
+      const elbow = new THREE.Vector3(side * 0.56, -1.52, -0.82);
+      const hand = new THREE.Vector3(side * 0.48, -1.66, -1.15);
+
+      pilot.add(createLimb(shoulder, elbow, 0.095, 0.08, jacketMat));
+      pilot.add(createLimb(elbow, hand, 0.075, 0.06, jacketMat));
+
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), gloveMat);
+      glove.position.copy(hand);
+      pilot.add(glove);
+    }
+
+    // Legs extended straight back with boots
+    for (const side of [-1, 1]) {
+      const hip = new THREE.Vector3(side * 0.16, -1.28, 0.24);
+      const knee = new THREE.Vector3(side * 0.18, -1.32, 0.92);
+      const ankle = new THREE.Vector3(side * 0.16, -1.29, 1.56);
+
+      pilot.add(createLimb(hip, knee, 0.125, 0.1, pantsMat));
+      pilot.add(createLimb(knee, ankle, 0.095, 0.075, pantsMat));
+
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.18), bootMat);
+      boot.position.set(side * 0.16, -1.37, 1.66);
+      pilot.add(boot);
+    }
+  } else {
+    // Seated Paraglider pilot in harness
+    // Slightly reclined torso
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.56, 6, 10), jacketMat);
+    torso.scale.set(1.22, 1.0, 0.85);
+    torso.rotation.x = 0.2;
+    torso.position.set(0, -1.48, 0.08);
+    pilot.add(torso);
+
+    // Harness seat + back airbag protector
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.72), harnessMat);
+    seat.position.set(0, -1.96, -0.04);
+    pilot.add(seat);
+    const backPack = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.52, 6, 10), harnessMat);
+    backPack.rotation.x = 0.2;
+    backPack.position.set(0, -1.52, 0.34);
+    pilot.add(backPack);
+
+    // Head upright looking forward
+    headGroup.position.set(0, -0.92, -0.04);
+    pilot.add(headGroup);
+
+    // Neck
+    pilot.add(
+      createLimb(new THREE.Vector3(0, -1.14, 0.0), new THREE.Vector3(0, -1.04, -0.02), 0.1, 0.11, skinMat)
+    );
+
+    // Arms raised holding brake toggles near shoulders/risers
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Vector3(side * 0.34, -1.22, 0.02);
+      const elbow = new THREE.Vector3(side * 0.52, -1.26, -0.22);
+      const hand = new THREE.Vector3(side * 0.48, -0.94, -0.26);
+
+      pilot.add(createLimb(shoulder, elbow, 0.095, 0.08, jacketMat));
+      pilot.add(createLimb(elbow, hand, 0.075, 0.06, jacketMat));
+
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), gloveMat);
+      glove.position.copy(hand);
+      pilot.add(glove);
+    }
+
+    // Bent seated legs (thighs forward, shins hanging down, boots)
+    for (const side of [-1, 1]) {
+      const hip = new THREE.Vector3(side * 0.18, -1.86, 0.0);
+      const knee = new THREE.Vector3(side * 0.22, -1.9, -0.62);
+      const ankle = new THREE.Vector3(side * 0.2, -2.52, -0.44);
+
+      pilot.add(createLimb(hip, knee, 0.125, 0.105, pantsMat));
+      pilot.add(createLimb(knee, ankle, 0.095, 0.075, pantsMat));
+
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.28), bootMat);
+      boot.position.set(side * 0.2, -2.58, -0.52);
+      pilot.add(boot);
+    }
+  }
+
+  return pilot;
+}
+
 /**
  * Full 3rd-person glider/paraglider mesh (for Chase Camera toggle & 2P Network opponent).
  */
 export function createThirdPersonWing(wingType = 'hang', primaryColor = 0xe64833, accentColor = 0xf7c948) {
   const group = new THREE.Group();
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x222630, roughness: 0.7 });
-  const helmetMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.4 });
   const sailMat = new THREE.MeshStandardMaterial({
     color: primaryColor,
     roughness: 0.5,
@@ -296,15 +459,15 @@ export function createThirdPersonWing(wingType = 'hang', primaryColor = 0xe64833
     roughness: 0.5,
     side: THREE.DoubleSide,
   });
+  const aluMat = new THREE.MeshStandardMaterial({
+    color: 0xd8dde3,
+    metalness: 0.65,
+    roughness: 0.35,
+  });
 
   if (wingType === 'para') {
-    // Seated pilot in harness
-    const pilot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 1.0), bodyMat);
-    pilot.position.set(0, -1.6, 0);
-    group.add(pilot);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), helmetMat);
-    head.position.set(0, -0.75, -0.1);
-    group.add(head);
+    // Humanlike seated pilot
+    group.add(createHumanPilot('seated', 0x2b6cb0, accentColor));
 
     // Horizontally arched multi-cell paraglider canopy overhead + suspension lines
     const cellCount = 9;
@@ -339,18 +502,21 @@ export function createThirdPersonWing(wingType = 'hang', primaryColor = 0xe64833
       cellGeo.computeVertexNormals();
       group.add(new THREE.Mesh(cellGeo, i % 2 === 0 ? sailMat : trimMat));
 
-      const anchor = new THREE.Vector3(t0 + t1 < 0 ? -0.45 : 0.45, -1.1, 0);
+      const anchor = new THREE.Vector3(t0 + t1 < 0 ? -0.46 : 0.46, -1.0, -0.2);
       linePts.push(anchor, new THREE.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, 0));
     }
     group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(linePts), lineMat));
   } else {
-    // Prone pilot harness
-    const pilot = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 2.2), bodyMat);
-    pilot.position.set(0, -1.1, 0.2);
-    group.add(pilot);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), helmetMat);
-    head.position.set(0, -0.95, -0.95);
-    group.add(head);
+    // Humanlike prone pilot
+    group.add(createHumanPilot('prone', 0xc9422c, accentColor));
+
+    // A-frame control bar & downtubes under the delta wing
+    const apex = new THREE.Vector3(0, 0.14, -1.05);
+    const barL = new THREE.Vector3(-0.95, -1.66, -1.15);
+    const barR = new THREE.Vector3(0.95, -1.66, -1.15);
+    group.add(createTubeBetween(barL, barR, 0.032, aluMat));
+    group.add(createTubeBetween(barL, apex, 0.028, aluMat));
+    group.add(createTubeBetween(barR, apex, 0.028, aluMat));
 
     // Delta wing
     const nose = new THREE.Vector3(0, 0.2, -3.2);

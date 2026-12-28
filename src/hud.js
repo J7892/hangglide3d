@@ -62,6 +62,7 @@ export class FlightHud {
       turnPlayer,
       varioMode,
       controlMode,
+      invertedPitch,
       speedUnits,
       difficulty,
       bannerMsg,
@@ -401,7 +402,9 @@ export class FlightHud {
       const hint =
         controlMode === 'set'
           ? '←/→ BANK   ↑/↓ SET SPEED   T: TRIM   V: CAMERA'
-          : '←/→ BANK   ↓ DIVE   ↑ FLARE   V: CAMERA';
+          : invertedPitch
+            ? '←/→ BANK   ↑ DIVE   ↓ FLARE   V: CAMERA'
+            : '←/→ BANK   ↓ DIVE   ↑ FLARE   V: CAMERA';
       ctx.fillText(hint, W * 0.5, boxY + 44);
     } else if (bannerTimer > 0 && bannerMsg) {
       ctx.font = '700 15px ui-monospace, monospace';

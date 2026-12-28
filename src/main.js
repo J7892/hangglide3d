@@ -62,6 +62,7 @@ const btnGuideCloseTop = document.getElementById('btn-guide-close-top');
 const WING_KEY = 'hangglider3d_wing';
 const UNITS_KEY = 'hangglider3d_units';
 const CONTROLS_KEY = 'hangglider3d_controls';
+const INVERTED_KEY = 'hangglider3d_inverted';
 
 const GAME_MODES = [
   { id: '1p_time', label: '1P ELAPSED TIME' },
@@ -97,6 +98,8 @@ let endlessMode = false;
 let wingType = localStorage.getItem(WING_KEY) === 'para' ? 'para' : 'hang';
 let speedUnits = localStorage.getItem(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
 let controlMode = localStorage.getItem(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
+// Default to inverted pitch (Up = Dive, Down = Flare)
+let invertedPitch = localStorage.getItem(INVERTED_KEY) !== 'false';
 let retroMode = false;
 
 let levelIndex = 0;
@@ -219,6 +222,26 @@ function toggleControlMode() {
   }
 }
 
+function toggleInvertedPitch() {
+  invertedPitch = !invertedPitch;
+  try {
+    localStorage.setItem(INVERTED_KEY, String(invertedPitch));
+  } catch {
+    // ignore
+  }
+  syncPitchLegend();
+}
+
+function syncPitchLegend() {
+  const legendPitch = document.getElementById('legend-pitch');
+  if (legendPitch) {
+    legendPitch.innerHTML = invertedPitch
+      ? '<kbd>↑</kbd><kbd>↓</kbd> / <kbd>W</kbd><kbd>S</kbd> Dive / Flare'
+      : '<kbd>↑</kbd><kbd>↓</kbd> / <kbd>W</kbd><kbd>S</kbd> Flare / Dive';
+  }
+}
+syncPitchLegend();
+
 function toggleMute() {
   sidAudio.setMuted(!sidAudio.muted);
   if (!sidAudio.muted && state === 'title') {
@@ -288,6 +311,15 @@ function renderOverlay() {
         val: controlMode === 'set' ? 'SET SPEED' : 'CLASSIC',
         action: () => {
           toggleControlMode();
+          sidAudio.playTurn();
+          renderOverlay();
+        },
+      },
+      {
+        label: 'PITCH',
+        val: invertedPitch ? 'INVERTED (↑ DIVE)' : 'STANDARD (↓ DIVE)',
+        action: () => {
+          toggleInvertedPitch();
           sidAudio.playTurn();
           renderOverlay();
         },
@@ -647,7 +679,7 @@ function updateThermalsAndHazards(dt) {
     let spawnX = null;
     let spawnZ = null;
     let strength = 11.5;
-    let radius = 40;
+    let radius = 78;
 
     if (Math.random() < 0.75) {
       const openClouds = level.clouds.filter(
@@ -655,11 +687,11 @@ function updateThermalsAndHazards(dt) {
           c.z <= usableMaxZ &&
           c.z >= usableMinZ &&
           (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
-          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 60)
+          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 85)
       );
       if (openClouds.length > 0) {
         const picked = openClouds[Math.floor(Math.random() * openClouds.length)];
-        radius = picked.isStorm ? 46 : 40;
+        radius = picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
         strength = picked.isStorm ? 16.5 : picked.inStreet ? 13.0 : 11.5;
         if (clearOfSinkZone(picked.x, picked.z, radius, level)) {
           spawnX = picked.x;
@@ -694,8 +726,8 @@ function updateThermalsAndHazards(dt) {
       if (th.whooshDelay <= 0) th.visible = true;
     } else {
       th.reveal = Math.min(1, th.reveal + dt * 1.4);
-      th.x += level.windX * 0.25 * dt;
-      th.z += level.windZ * 0.25 * dt;
+      th.x += level.windX * 0.55 * dt;
+      th.z += level.windZ * 0.55 * dt;
       th.bottomY = sampleTerrainHeight(th.x, th.z, level);
       th.life -= dt;
       if (th.life <= 0) level.thermals.splice(i, 1);
@@ -886,7 +918,12 @@ function updatePlaying(dt) {
     },
   };
 
-  const localStatus = updateRacer3D(lr, keys, level, controlMode, elapsedTime, dt, callbacks);
+  const flightKeys = {
+    ...keys,
+    up: invertedPitch ? keys.down : keys.up,
+    down: invertedPitch ? keys.up : keys.down,
+  };
+  const localStatus = updateRacer3D(lr, flightKeys, level, controlMode, elapsedTime, dt, callbacks);
 
   // Continuous wind rush sound while flying
   if (lr.state === 'flying') {
@@ -1067,7 +1104,7 @@ window.addEventListener('keydown', (e) => {
   sidAudio.ensureContext();
 
   if (state === 'title') {
-    const totalRows = GAME_MODES.length + 4;
+    const totalRows = GAME_MODES.length + 5;
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
       menuFocusIdx = (menuFocusIdx - 1 + totalRows) % totalRows;
       if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
@@ -1089,6 +1126,7 @@ window.addEventListener('keydown', (e) => {
         selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
       } else if (menuFocusIdx === GAME_MODES.length + 2) endlessMode = !endlessMode;
       else if (menuFocusIdx === GAME_MODES.length + 3) toggleControlMode();
+      else if (menuFocusIdx === GAME_MODES.length + 4) toggleInvertedPitch();
       sidAudio.playTurn();
       renderOverlay();
       return;
@@ -1103,10 +1141,10 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft' || k === 'a') keys.left = true;
   else if (e.key === 'ArrowRight' || k === 'd') keys.right = true;
   else if (e.key === 'ArrowUp' || k === 'w') {
-    if (!keys.up) tapSetSpeed(-1);
+    if (!keys.up) tapSetSpeed(invertedPitch ? 1 : -1);
     keys.up = true;
   } else if (e.key === 'ArrowDown' || k === 's') {
-    if (!keys.down) tapSetSpeed(1);
+    if (!keys.down) tapSetSpeed(invertedPitch ? -1 : 1);
     keys.down = true;
   } else if (k === 'q') keys.glanceL = true;
   else if (k === 'e') keys.glanceR = true;
@@ -1215,8 +1253,8 @@ function bindTouchHold(el, keyName, onTap = null) {
 
 bindTouchHold(touchLeft, 'left');
 bindTouchHold(touchRight, 'right');
-bindTouchHold(touchUp, 'up', () => tapSetSpeed(-1));
-bindTouchHold(touchDown, 'down', () => tapSetSpeed(1));
+bindTouchHold(touchUp, 'up', () => tapSetSpeed(invertedPitch ? 1 : -1));
+bindTouchHold(touchDown, 'down', () => tapSetSpeed(invertedPitch ? -1 : 1));
 if (touchAction) {
   touchAction.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -1285,6 +1323,7 @@ function loop(now) {
     turnPlayer,
     varioMode,
     controlMode,
+    invertedPitch,
     speedUnits,
     difficulty: getDifficulty(),
     bannerMsg,

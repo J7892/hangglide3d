@@ -8,11 +8,6 @@ class FlightAudio {
     this.muted = false;
     this.musicTimer = null;
     this.musicStep = 0;
-
-    // Continuous wind rush nodes
-    this.windSrc = null;
-    this.windFilter = null;
-    this.windGain = null;
   }
 
   ensureContext() {
@@ -24,7 +19,6 @@ class FlightAudio {
       this.master.gain.value = this.muted ? 0 : 0.28;
       this.master.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer();
-      this.setupWindRush();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -45,42 +39,8 @@ class FlightAudio {
     return buffer;
   }
 
-  setupWindRush() {
-    if (!this.ctx || !this.noiseBuffer || this.windSrc) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    src.loop = true;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 1.2;
-    filter.frequency.value = 420;
-
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0.0001;
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.master);
-    src.start();
-
-    this.windSrc = src;
-    this.windFilter = filter;
-    this.windGain = gain;
-  }
-
-  updateWindRush(airspeed, active, buffetAmount = 0) {
-    if (!this.ctx || !this.windGain || !this.windFilter) return;
-    const now = this.ctx.currentTime;
-    if (!active || this.muted) {
-      this.windGain.gain.setTargetAtTime(0.0001, now, 0.08);
-      return;
-    }
-    const speedNorm = Math.max(0, Math.min(1, (airspeed - 14) / 36));
-    const targetGain = 0.03 + speedNorm * 0.14 + buffetAmount * 0.08;
-    const targetFreq = 260 + speedNorm * 820 - buffetAmount * 140;
-    this.windGain.gain.setTargetAtTime(targetGain, now, 0.08);
-    this.windFilter.frequency.setTargetAtTime(Math.max(120, targetFreq), now, 0.08);
+  updateWindRush() {
+    // Ambient wind rush disabled
   }
 
   setMuted(muted) {

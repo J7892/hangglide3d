@@ -58,8 +58,8 @@ export const WINGS = {
     stallRecovery: 1.0,
     stallDrop: 13.7,
     maxBank: (48 * Math.PI) / 180,
-    rollRate: 2.4,
-    turnAuthority: 32, // Tuned for ~28-35u thermal circling radius
+    rollRate: 2.5,
+    turnAuthority: 38, // Comfortable 360° circling inside thermals
   },
   para: {
     name: 'PARAGLIDER',
@@ -74,8 +74,8 @@ export const WINGS = {
     stallRecovery: 1.5,
     stallDrop: 18.0,
     maxBank: (36 * Math.PI) / 180,
-    rollRate: 1.85,
-    turnAuthority: 30, // Tighter turn radius due to lower airspeed
+    rollRate: 2.0,
+    turnAuthority: 36, // Tighter turn radius due to lower airspeed
   },
 };
 
@@ -272,7 +272,7 @@ export function getRidgeEffectAt(level, x, y, z) {
   return 0;
 }
 
-export function createThermalAt(x, z, level, strength = 11.5, radius = 40, immediate = false) {
+export function createThermalAt(x, z, level, strength = 11.5, radius = 78, immediate = false) {
   const groundY = sampleTerrainHeight(x, z, level);
   return {
     id: Math.random().toString(36).slice(2, 9),
@@ -296,7 +296,7 @@ export function createThermalAt(x, z, level, strength = 11.5, radius = 40, immed
 export function clearOfSinkZone(tx, tz, radius, level) {
   for (const sz of level.sinkZones) {
     const dist = Math.hypot(tx - sz.x, tz - sz.z);
-    if (dist < radius + sz.radius + 15) {
+    if (dist < radius * 0.75 + sz.radius + 10) {
       return false;
     }
   }
@@ -467,15 +467,15 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
   const cloudThermalTarget = Math.min(eligibleClouds.length, Math.max(3, Math.round(targetCount * 0.78)));
   for (let i = 0; i < cloudThermalTarget; i++) {
     const c = eligibleClouds[i];
-    const radius = c.isStorm ? 46 : 40;
+    const radius = c.isStorm ? 92 : c.inStreet ? 84 : 78;
     if (!clearOfSinkZone(c.x, c.z, radius, level)) continue;
     const str = c.isStorm ? 16.5 : c.inStreet ? 13.0 : 11.5;
     level.thermals.push(createThermalAt(c.x, c.z, level, str, radius, true));
   }
 
   // Always guarantee one welcoming thermal near launch so player can climb right away
-  if (!level.thermals.some((th) => th.z > -320 && Math.abs(th.x) < 120)) {
-    level.thermals.push(createThermalAt((Math.random() - 0.5) * 90, -210, level, 12.0, 42, true));
+  if (!level.thermals.some((th) => th.z > -320 && Math.abs(th.x) < 130)) {
+    level.thermals.push(createThermalAt((Math.random() - 0.5) * 90, -210, level, 12.0, 84, true));
   }
 
   let attempts = 0;
@@ -483,7 +483,7 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     attempts++;
     const rz = usableMinZ + Math.random() * usableSpan;
     const rx = (Math.random() - 0.5) * 380;
-    if (!clearOfSinkZone(rx, rz, 38, level)) continue;
-    level.thermals.push(createThermalAt(rx, rz, level, 11.0, 38, true));
+    if (!clearOfSinkZone(rx, rz, 76, level)) continue;
+    level.thermals.push(createThermalAt(rx, rz, level, 11.0, 76, true));
   }
 }
