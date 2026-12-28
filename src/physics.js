@@ -38,6 +38,8 @@ export function createRacer3D(offsetX = 0) {
     state: 'ready', // 'ready' | 'flying' | 'falling' | 'crashing' | 'landed' | 'crashed'
     endReason: '',
     crashTimer: 0,
+    crashDuration: 0.85,
+    crashProgress: 0,
     tumblePitch: 0,
     tumbleRoll: 0,
     finished: false,
@@ -434,7 +436,9 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       racer.y = terrainY + 1.5;
       racer.vx = racer.vy = racer.vz = 0;
       racer.state = 'crashing';
+      racer.crashDuration = 0.85;
       racer.crashTimer = 0.85;
+      racer.crashProgress = 0;
       racer.endReason =
         racer.stallTimer > 0
           ? 'STALLED INTO GROUND!'
@@ -457,13 +461,17 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       racer.y = terrainY + 1.5;
       racer.vx = racer.vy = racer.vz = 0;
       racer.state = 'crashing';
+      racer.crashDuration = 0.75;
       racer.crashTimer = 0.75;
+      racer.crashProgress = 0;
       racer.endReason = racer.endReason || 'CRASHED ON DESERT!';
       onCrashImpact(racer.x, terrainY, racer.z);
     }
   } else if (racer.state === 'crashing') {
     racer.crashTimer -= dt;
+    racer.crashProgress = Math.min(1, 1 - racer.crashTimer / Math.max(0.01, racer.crashDuration));
     if (racer.crashTimer <= 0) {
+      racer.crashProgress = 1;
       racer.state = 'crashed';
       return 'crashed';
     }

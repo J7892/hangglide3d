@@ -912,8 +912,7 @@ function updatePlaying(dt) {
     onCrossFinish: () => {
       sidAudio.playGoalFanfare();
     },
-    onCrashImpact: (x, y, z) => {
-      renderer3d.spawnImpactPuffs(x, y, z);
+    onCrashImpact: () => {
       sidAudio.playCrash();
     },
   };

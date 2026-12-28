@@ -855,8 +855,9 @@ export class Renderer3D {
     } else {
       const wingType = localRacer.wing === 'para' ? 'para' : 'hang';
       const isFpv = this.cameraMode === 'fpv';
+      const isWrecked = localRacer.state === 'crashing' || localRacer.state === 'crashed';
 
-      this.cockpitHolder.visible = isFpv && localRacer.state !== 'crashed';
+      this.cockpitHolder.visible = isFpv && !isWrecked;
       this.hangCockpit.root.visible = wingType === 'hang';
       this.paraCockpit.root.visible = wingType === 'para';
 
@@ -867,8 +868,44 @@ export class Renderer3D {
       this.smoothedRoll += (localRacer.roll - this.smoothedRoll) * Math.min(1, dt * 7);
       this.smoothedPitch += (localRacer.pitch - this.smoothedPitch) * Math.min(1, dt * 6);
 
-      if (isFpv) {
-        if (this.playerThirdWing) this.playerThirdWing.visible = false;
+      if (isWrecked) {
+        // Flip the glider upside-down and leave it wrecked on the terrain (no explosion)
+        if (!this.playerThirdWing || this.playerThirdWingType !== wingType) {
+          if (this.playerThirdWing) this.scene.remove(this.playerThirdWing);
+          this.playerThirdWing = createThirdPersonWing(wingType, 0xe64833, 0xf7c948);
+          this.playerThirdWingType = wingType;
+          this.scene.add(this.playerThirdWing);
+        }
+        const rawT = localRacer.state === 'crashed' ? 1 : localRacer.crashProgress || 0;
+        const flipT = 1 - Math.pow(1 - rawT, 3); // Ease-out flip
+        const groundY = sampleTerrainHeight(localRacer.x, localRacer.z, level);
+
+        this.playerThirdWing.visible = true;
+        // Slight bounce up while flipping over, then settle wrecked onto the ground
+        const hopY = Math.sin(flipT * Math.PI) * 2.2;
+        this.playerThirdWing.position.set(localRacer.x, groundY + 1.4 + hopY, localRacer.z);
+        this.playerThirdWing.rotation.order = 'YXZ';
+        this.playerThirdWing.rotation.y = localRacer.yaw + flipT * 0.45;
+        this.playerThirdWing.rotation.x = flipT * 0.35;
+        this.playerThirdWing.rotation.z = -(this.smoothedRoll + (Math.PI * 0.96 - this.smoothedRoll) * flipT);
+        // Crumpled/bent wreck silhouette without exploding
+        this.playerThirdWing.scale.set(
+          1 - flipT * 0.08,
+          1 - flipT * (wingType === 'para' ? 0.45 : 0.25),
+          1 - flipT * 0.06
+        );
+
+        const camDist = 6 + flipT * 10;
+        const camH = 3.2 + flipT * 3.8;
+        const backX = Math.sin(localRacer.yaw) * camDist;
+        const backZ = Math.cos(localRacer.yaw) * camDist;
+        this.camera.position.set(localRacer.x + backX, groundY + camH, localRacer.z + backZ);
+        this.camera.lookAt(localRacer.x, groundY + 1.2, localRacer.z);
+      } else if (isFpv) {
+        if (this.playerThirdWing) {
+          this.playerThirdWing.visible = false;
+          this.playerThirdWing.scale.set(1, 1, 1);
+        }
 
         this.camera.position.set(localRacer.x, localRacer.y, localRacer.z);
         if (localRacer.state === 'falling') {
@@ -891,7 +928,8 @@ export class Renderer3D {
           this.playerThirdWingType = wingType;
           this.scene.add(this.playerThirdWing);
         }
-        this.playerThirdWing.visible = localRacer.state !== 'crashed';
+        this.playerThirdWing.visible = true;
+        this.playerThirdWing.scale.set(1, 1, 1);
         this.playerThirdWing.position.set(localRacer.x, localRacer.y, localRacer.z);
         this.playerThirdWing.rotation.order = 'YXZ';
         this.playerThirdWing.rotation.y = localRacer.yaw;

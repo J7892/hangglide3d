@@ -172,8 +172,10 @@ class FlightAudio {
   }
 
   playCrash() {
-    this.playNoise(0.55, 360, 0.55, 0, 'lowpass');
-    this.playTone(160, 0.45, 'sawtooth', 0.25, 0, 42);
+    // Ground thud + aluminum frame clatter (no explosion)
+    this.playNoise(0.22, 420, 0.34, 0, 'lowpass');
+    this.playTone(135, 0.16, 'triangle', 0.22, 0, 52);
+    this.playTone(320, 0.08, 'square', 0.09, 0.07, 180);
   }
 
   playGoalFanfare() {
