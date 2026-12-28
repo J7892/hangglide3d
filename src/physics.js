@@ -1,0 +1,473 @@
+// 3D First-Person Aerodynamic Flight Physics, Thermaling, Hazards & Race Logic
+
+import {
+  CLIFF_Y,
+  CLIFF_Z,
+  CLIFF_HALF_W,
+  MAX_FLIGHT_Y,
+  VALLEY_HALF_W,
+  WINGS,
+  getPolarSink,
+  getWindAt,
+  getRidgeEffectAt,
+  sampleTerrainHeight,
+} from './world.js';
+
+const TAP_HOLD_DELAY = 0.25;
+const SET_SPEED_RATE = 18;
+const ZOOM_ENERGY = 0.019;
+
+export function createRacer3D(offsetX = 0) {
+  return {
+    x: offsetX,
+    y: CLIFF_Y + 4.5,
+    z: CLIFF_Z + 8,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw: 0, // 0 = facing -Z (outbound toward Turn Pylon); +PI/2 = West (-X); -PI/2 = East (+X)
+    pitch: 0, // -1 (flare/nose up) .. +1 (dive/nose down)
+    roll: 0, // radians: >0 = banked right (right wing down), <0 = banked left
+    diveBoost: 0,
+    stallTimer: 0,
+    thermalCombo: 0,
+    circlingTime: 0,
+    staticCharge: 0,
+    cloudCharges: new Map(),
+    leg: 'out', // 'out' | 'back' | 'landing'
+    state: 'ready', // 'ready' | 'flying' | 'falling' | 'crashing' | 'landed' | 'crashed'
+    endReason: '',
+    crashTimer: 0,
+    tumblePitch: 0,
+    tumbleRoll: 0,
+    finished: false,
+    finishTime: null,
+    maxReachDist: 0,
+    wing: 'hang',
+    setBoost: 0,
+    speedKeyDir: 0,
+    speedKeyHold: 0,
+    speedKeyLock: false,
+    activeThermal: null,
+    activeSink: null,
+    activeRidge: 0,
+    buffetAmount: 0,
+    groundSpeed: 0,
+  };
+}
+
+export function getWingSpecs(racer) {
+  return WINGS[racer.wing === 'para' ? 'para' : 'hang'];
+}
+
+export function getAirspeed(racer) {
+  const w = getWingSpecs(racer);
+  return Math.max(w.stallSpeed, w.trimSpeed + racer.diveBoost);
+}
+
+export function getThermalCoreFactor(racer, th) {
+  const dist = Math.hypot(racer.x - th.x, racer.z - th.z);
+  const normDist = Math.min(1, dist / (th.radius + 4));
+  // 1.38x in center core, tapering smoothly to 0.48x at outer edge
+  return 1.38 - normDist * 0.9;
+}
+
+function updateSetSpeed(racer, ctrlKeys, wing, slowRange, dt) {
+  if (ctrlKeys.up && ctrlKeys.down) {
+    racer.setBoost = 0;
+    racer.speedKeyLock = true;
+  } else if (!ctrlKeys.up && !ctrlKeys.down) {
+    racer.speedKeyLock = false;
+  }
+  const dir = racer.speedKeyLock ? 0 : (ctrlKeys.down ? 1 : 0) - (ctrlKeys.up ? 1 : 0);
+  if (dir !== racer.speedKeyDir) {
+    racer.speedKeyDir = dir;
+    racer.speedKeyHold = 0;
+  } else if (dir !== 0) {
+    racer.speedKeyHold += dt;
+    if (racer.speedKeyHold > TAP_HOLD_DELAY) {
+      const slowSide = racer.setBoost < 0 || (racer.setBoost === 0 && dir < 0);
+      const rate = slowSide ? (2 * slowRange) / wing.stallTime : SET_SPEED_RATE;
+      racer.setBoost += dir * rate * dt;
+    }
+  }
+
+  // Banking inside a thermal returns set speed to trim automatically
+  if (racer.activeThermal && Math.abs(racer.roll) > 0.22) {
+    racer.setBoost = 0;
+  }
+  racer.setBoost = Math.max(-slowRange, Math.min(wing.maxDiveBoost, racer.setBoost));
+
+  const accel = Math.max(-20, Math.min(20, (racer.setBoost - racer.diveBoost) * 6));
+  racer.diveBoost += accel * dt;
+
+  const attitude =
+    racer.diveBoost >= 0 ? racer.diveBoost / wing.maxDiveBoost : racer.diveBoost / slowRange;
+  racer.pitch += (attitude - racer.pitch) * Math.min(1, dt * 5.5);
+  return accel;
+}
+
+/**
+ * Step one human-controlled 3D glider/paraglider.
+ * Callbacks allow triggering audio, banners, lightning bolts, and impact puffs cleanly.
+ */
+export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, dt, callbacks = {}) {
+  const {
+    onLightning = () => {},
+    onStaticTick = () => {},
+    onDustDevil = () => {},
+    onThermalBoost = () => {},
+    onRoundPylon = () => {},
+    onCrossFinish = () => {},
+    onCrashImpact = () => {},
+  } = callbacks;
+
+  // Detect active thermal (3D cylinder)
+  racer.activeThermal = null;
+  for (const th of level.thermals) {
+    if (!th.visible) continue;
+    const dist = Math.hypot(racer.x - th.x, racer.z - th.z);
+    if (dist <= th.radius + 4 && racer.y >= th.bottomY && racer.y <= th.topY) {
+      racer.activeThermal = th;
+      break;
+    }
+  }
+  if (!racer.activeThermal) {
+    racer.thermalCombo = 0;
+    racer.circlingTime = 0;
+  }
+
+  // Detect active sink zone (3D cylinder)
+  racer.activeSink = null;
+  for (const sz of level.sinkZones) {
+    const dist = Math.hypot(racer.x - sz.x, racer.z - sz.z);
+    if (dist <= sz.radius + 3 && racer.y >= sz.bottomY && racer.y <= sz.topY) {
+      racer.activeSink = sz;
+      break;
+    }
+  }
+
+  if (racer.state === 'flying') {
+    const wing = getWingSpecs(racer);
+    const slowRange = wing.trimSpeed - wing.stallSpeed;
+    const wind = getWindAt(level, racer.z);
+
+    // Steering -> smooth bank angle (roll) -> coordinated yaw turn
+    const steerInput = (ctrlKeys.right ? 1 : 0) - (ctrlKeys.left ? 1 : 0);
+    const targetRoll = steerInput * wing.maxBank;
+    const rollSpeed = steerInput !== 0 ? wing.rollRate : wing.rollRate * 1.45;
+    racer.roll += (targetRoll - racer.roll) * Math.min(1, dt * rollSpeed * 2.4);
+    if (steerInput === 0 && Math.abs(racer.roll) < 0.005) racer.roll = 0;
+
+    if (racer.stallTimer > 0) {
+      // Stalled nose-drop recovery
+      racer.stallTimer = Math.max(0, racer.stallTimer - dt);
+      racer.pitch += (1.0 - racer.pitch) * Math.min(1, dt * 8);
+      racer.diveBoost = Math.min(3, racer.diveBoost + 9.0 * dt);
+      racer.buffetAmount = 0.6;
+
+      const airspeed = wing.trimSpeed + racer.diveBoost;
+      const fx = -Math.sin(racer.yaw);
+      const fz = -Math.cos(racer.yaw);
+      racer.vx += (fx * airspeed + wind.wx - racer.vx) * Math.min(1, dt * 4.5);
+      racer.vz += (fz * airspeed + wind.wz - racer.vz) * Math.min(1, dt * 4.5);
+      // In 3D, +vy is UP, so stalling sinks strongly (-wing.stallDrop)
+      racer.vy += (-wing.stallDrop - racer.vy) * Math.min(1, dt * 5.5);
+    } else {
+      const setSpeed = controlMode === 'set';
+      let setAccel = 0;
+
+      if (setSpeed) {
+        setAccel = updateSetSpeed(racer, ctrlKeys, wing, slowRange, dt);
+      } else {
+        let targetPitch = 0;
+        if (ctrlKeys.up) targetPitch = -1;
+        else if (ctrlKeys.down) targetPitch = 1;
+        const pitchRate = targetPitch === 0 ? 2.8 : 5.5;
+        racer.pitch += (targetPitch - racer.pitch) * Math.min(1, dt * pitchRate);
+        if (targetPitch === 0 && Math.abs(racer.pitch) < 0.01) racer.pitch = 0;
+
+        if (ctrlKeys.down) {
+          racer.diveBoost = Math.min(
+            wing.maxDiveBoost,
+            racer.diveBoost + (racer.diveBoost < 0 ? 15 : 9.5) * dt
+          );
+        } else if (ctrlKeys.up) {
+          const decel = racer.diveBoost > 0 ? 16 : slowRange / wing.stallTime;
+          racer.diveBoost = Math.max(-slowRange, racer.diveBoost - decel * dt);
+        } else if (racer.diveBoost > 0) {
+          racer.diveBoost = Math.max(0, racer.diveBoost - 6.5 * dt);
+        } else if (racer.diveBoost < 0) {
+          racer.diveBoost = Math.min(0, racer.diveBoost + (slowRange / 1.9) * dt);
+        }
+      }
+
+      const airspeed = getAirspeed(racer);
+
+      // Coordinated turn rate from bank angle (banking right -> roll > 0 -> yaw decreases)
+      const turnRate = (wing.turnAuthority * Math.tan(racer.roll)) / Math.max(12, airspeed);
+      racer.yaw -= turnRate * dt;
+
+      // Forward direction from yaw
+      const fx = -Math.sin(racer.yaw);
+      const fz = -Math.cos(racer.yaw);
+
+      const targetVx = fx * airspeed + wind.wx;
+      const targetVz = fz * airspeed + wind.wz;
+      racer.vx += (targetVx - racer.vx) * Math.min(1, dt * 4.8);
+      racer.vz += (targetVz - racer.vz) * Math.min(1, dt * 4.8);
+
+      // Banking adds realistic induced sink (1/cos(roll) - 1)
+      const bankSinkPenalty = (1 / Math.max(0.65, Math.cos(racer.roll)) - 1) * 2.4;
+
+      // Pitch/polar sink (positive = sinking)
+      let pitchSink;
+      if (setSpeed) {
+        pitchSink =
+          getPolarSink(wing, airspeed) -
+          wing.trimSpeed / wing.glideRatio +
+          ZOOM_ENERGY * airspeed * setAccel;
+      } else if (racer.pitch >= 0) {
+        pitchSink = racer.pitch * (4.0 + racer.diveBoost * 0.12);
+      } else if (racer.diveBoost >= 0) {
+        pitchSink = racer.pitch * (2.8 + racer.diveBoost * 0.73);
+      } else {
+        const slowness = (-racer.diveBoost / slowRange) * 14;
+        pitchSink = racer.pitch * 2.8 * Math.max(0, 1 - slowness / 12) + slowness * 0.28;
+      }
+
+      const baseSink = wing.trimSpeed / wing.glideRatio + pitchSink + bankSinkPenalty;
+      const ridgeLift = getRidgeEffectAt(level, racer.x, racer.y, racer.z);
+      racer.activeRidge = ridgeLift;
+
+      // Vertical velocity (+vy is UP!)
+      let targetVy = -baseSink + ridgeLift;
+
+      if (racer.activeThermal) {
+        const coreFactor = getThermalCoreFactor(racer, racer.activeThermal);
+        const isCircling = Math.abs(racer.roll) > 0.18;
+        if (isCircling) {
+          const prevCombo = racer.thermalCombo;
+          racer.circlingTime += dt;
+          racer.thermalCombo = Math.min(6, 1 + Math.floor(racer.circlingTime / 1.5));
+          if (racer.thermalCombo > prevCombo) {
+            onThermalBoost(racer.thermalCombo);
+          }
+        }
+        // Passive lift when flying straight through; strong core lift when circling/banking inside
+        const climbBonus = isCircling ? racer.activeThermal.strength * 0.95 : racer.activeThermal.strength * 0.42;
+        targetVy = (2.2 + climbBonus) * coreFactor * wing.thermalClimb + ridgeLift - bankSinkPenalty * 0.35;
+        if (setSpeed) targetVy -= Math.max(0, pitchSink);
+      } else if (racer.activeSink) {
+        targetVy -= racer.activeSink.strength;
+      }
+
+      racer.vy += (targetVy - racer.vy) * Math.min(1, dt * 3.8);
+
+      // Wing buffet warning near stall speed
+      if (racer.diveBoost < wing.buffetBoost) {
+        racer.buffetAmount = Math.min(
+          1,
+          (wing.buffetBoost - racer.diveBoost) / Math.max(1, slowRange + wing.buffetBoost)
+        );
+      } else {
+        racer.buffetAmount = 0;
+      }
+
+      // Trigger stall
+      if (airspeed <= wing.stallSpeed + 0.2) {
+        racer.stallTimer = wing.stallRecovery;
+        racer.setBoost = 0;
+        racer.pitch = 1.0;
+        racer.diveBoost = -4;
+        racer.vy = Math.min(racer.vy, -wing.stallDrop * 0.85);
+      }
+    }
+
+    racer.x += racer.vx * dt;
+    racer.y += racer.vy * dt;
+    racer.z += racer.vz * dt;
+    racer.groundSpeed = Math.hypot(racer.vx, racer.vz);
+
+    // Keep within valley bounds gently
+    const maxX = VALLEY_HALF_W - 15;
+    if (racer.x < -maxX) {
+      racer.x = -maxX;
+      racer.vx = Math.max(0, racer.vx);
+    } else if (racer.x > maxX) {
+      racer.x = maxX;
+      racer.vx = Math.min(0, racer.vx);
+    }
+
+    const minZ = -(level.length + 120);
+    const maxZ = 150;
+    racer.z = Math.max(minZ, Math.min(maxZ, racer.z));
+
+    // Cloudbase ceiling
+    if (racer.y > MAX_FLIGHT_Y) {
+      racer.y = MAX_FLIGHT_Y;
+      racer.vy = Math.min(0, racer.vy);
+    }
+
+    // Track furthest outbound distance
+    const distFromCliff = Math.max(0, -racer.z);
+    if (racer.leg === 'out' && distFromCliff > racer.maxReachDist) {
+      racer.maxReachDist = distFromCliff;
+    }
+
+    // Dust devils hazard
+    for (const dd of level.dustDevils) {
+      const groundY = sampleTerrainHeight(dd.x, dd.z, level);
+      const dist = Math.hypot(racer.x - dd.x, racer.z - dd.z);
+      if (dist < dd.radius + 4 && racer.y <= groundY + dd.height) {
+        racer.state = 'falling';
+        racer.endReason = 'CAUGHT IN A DUST DEVIL!';
+        racer.vy = 26;
+        racer.vx = (racer.x >= dd.x ? 1 : -1) * 16;
+        racer.vz = (racer.z >= dd.z ? 1 : -1) * 16;
+        onDustDevil(dd);
+        return 'ok';
+      }
+    }
+
+    // Storm clouds & lightning (upper half of sky: y >= CLIFF_Y)
+    let nearestStorm = null;
+    let nearestDist = Infinity;
+    if (racer.y >= CLIFF_Y) {
+      for (const cloud of level.clouds) {
+        if (!cloud.isStorm || cloud.darkness < 0.72) continue;
+        const d = Math.hypot(racer.x - cloud.x, racer.z - cloud.z);
+        if (d <= cloud.dangerRadius && d < nearestDist) {
+          nearestDist = d;
+          nearestStorm = cloud;
+        }
+      }
+    }
+
+    let maxRemainingCharge = 0;
+    for (const [cloud, chg] of racer.cloudCharges.entries()) {
+      if (cloud === nearestStorm) continue;
+      const decayed = chg - dt * 0.85;
+      if (decayed <= 0) {
+        racer.cloudCharges.delete(cloud);
+      } else {
+        racer.cloudCharges.set(cloud, decayed);
+        if (decayed > maxRemainingCharge) maxRemainingCharge = decayed;
+      }
+    }
+
+    if (nearestStorm) {
+      const nextCharge = (racer.cloudCharges.get(nearestStorm) || 0) + dt / level.chargeDuration;
+      racer.cloudCharges.set(nearestStorm, nextCharge);
+      racer.staticCharge = Math.min(1, nextCharge);
+
+      if (racer.staticCharge >= 0.6) {
+        nearestStorm.preStrike = true;
+      }
+      onStaticTick(racer.staticCharge);
+
+      if (racer.staticCharge >= 1) {
+        racer.staticCharge = 1;
+        racer.state = 'falling';
+        racer.endReason = 'STRUCK BY LIGHTNING!';
+        racer.vy = -16;
+        racer.vx *= 0.3;
+        racer.vz *= 0.3;
+        onLightning(nearestStorm, racer);
+        return 'ok';
+      }
+    } else {
+      racer.staticCharge = Math.min(1, maxRemainingCharge);
+    }
+
+    // Race checkpoints: Outbound Turn Pylon -> Return Finish Pylon
+    if (racer.leg === 'out') {
+      const distPylon = Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ);
+      if (distPylon <= level.pylonRadius || racer.z <= level.pylonZ - 10) {
+        racer.leg = 'back';
+        onRoundPylon();
+      }
+    } else if (racer.leg === 'back') {
+      const distFinish = Math.hypot(racer.x - level.finishX, racer.z - level.finishZ);
+      if (distFinish <= level.pylonRadius + 10 || racer.z >= level.finishZ + 8) {
+        racer.leg = 'landing';
+        racer.finished = true;
+        racer.finishTime = elapsedTime;
+        onCrossFinish();
+        return 'crossed_finish';
+      }
+    }
+
+    // Terrain collision / landing
+    const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
+    if (racer.y - 3.2 <= terrainY) {
+      const onFlatCliffTop =
+        racer.z >= CLIFF_Z + 2 &&
+        Math.abs(racer.x) <= CLIFF_HALF_W &&
+        Math.abs(terrainY - CLIFF_Y) < 2 &&
+        racer.stallTimer <= 0 &&
+        racer.vy > -11;
+
+      const onDesertFloor = terrainY < 6.5 && racer.stallTimer <= 0 && racer.vy > -12;
+
+      if (onFlatCliffTop) {
+        racer.y = terrainY + 3.0;
+        racer.vx = racer.vy = racer.vz = 0;
+        racer.roll = 0;
+        racer.pitch = 0;
+        racer.state = 'landed';
+        racer.endReason = 'LANDED ON LAUNCH CLIFF!';
+        return 'landed';
+      }
+
+      if (onDesertFloor) {
+        racer.y = terrainY + 3.0;
+        racer.vx = racer.vy = racer.vz = 0;
+        racer.roll = 0;
+        racer.pitch = 0;
+        racer.state = 'landed';
+        racer.endReason = racer.finished ? 'SAFE DESERT LANDING!' : 'SANK OUT - SAFE LANDING';
+        return 'landed';
+      }
+
+      // Crashed into mountain, cliff face, or hard stalled impact
+      racer.y = terrainY + 1.5;
+      racer.vx = racer.vy = racer.vz = 0;
+      racer.state = 'crashing';
+      racer.crashTimer = 0.85;
+      racer.endReason =
+        racer.stallTimer > 0
+          ? 'STALLED INTO GROUND!'
+          : racer.z > -55
+            ? 'CRASHED INTO LAUNCH CLIFF!'
+            : 'CRASHED INTO MOUNTAIN!';
+      onCrashImpact(racer.x, terrainY, racer.z);
+      return 'ok';
+    }
+  } else if (racer.state === 'falling') {
+    racer.vy = Math.max(-85, racer.vy - 95 * dt);
+    racer.x += racer.vx * dt;
+    racer.y += racer.vy * dt;
+    racer.z += racer.vz * dt;
+    racer.tumblePitch += 5.5 * dt;
+    racer.tumbleRoll += 7.2 * dt;
+
+    const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
+    if (racer.y - 2.5 <= terrainY) {
+      racer.y = terrainY + 1.5;
+      racer.vx = racer.vy = racer.vz = 0;
+      racer.state = 'crashing';
+      racer.crashTimer = 0.75;
+      racer.endReason = racer.endReason || 'CRASHED ON DESERT!';
+      onCrashImpact(racer.x, terrainY, racer.z);
+    }
+  } else if (racer.state === 'crashing') {
+    racer.crashTimer -= dt;
+    if (racer.crashTimer <= 0) {
+      racer.state = 'crashed';
+      return 'crashed';
+    }
+  }
+
+  return 'ok';
+}

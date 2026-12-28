@@ -1,6 +1,6 @@
 // WebRTC Peer-to-Peer multiplayer over local Wi-Fi / internet via PeerJS
 
-const ROOM_PREFIX = 'hangglide-c64-';
+const ROOM_PREFIX = 'hangglide-3d-';
 
 export class NetManager {
   constructor() {

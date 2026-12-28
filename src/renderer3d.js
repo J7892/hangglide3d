@@ -1,0 +1,915 @@
+// Three.js 3D Scene Renderer: Sky, Desert Terrain, Pylons, Clouds, Thermals, Birds & Effects
+import * as THREE from 'three';
+import {
+  CLIFF_Y,
+  CLIFF_Z,
+  WORLD_HALF_W,
+  sampleTerrainHeight,
+  getWindAt,
+} from './world.js';
+import {
+  createHangGliderCockpit,
+  createParagliderCockpit,
+  createThirdPersonWing,
+} from './cockpit.js';
+
+export class Renderer3D {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 3400);
+    this.camera.rotation.order = 'YXZ';
+
+    this.retroMode = false;
+    this.cameraMode = 'fpv'; // 'fpv' | 'chase'
+    this.lookYawOffset = 0;
+    this.lookPitchOffset = 0;
+    this.smoothedRoll = 0;
+    this.smoothedPitch = 0;
+
+    // Scene containers
+    this.worldGroup = new THREE.Group();
+    this.scene.add(this.worldGroup);
+
+    this.dynamicGroup = new THREE.Group();
+    this.scene.add(this.dynamicGroup);
+
+    // Cockpit rigs attached to camera
+    this.cockpitHolder = new THREE.Group();
+    this.camera.add(this.cockpitHolder);
+    this.scene.add(this.camera);
+
+    this.hangCockpit = createHangGliderCockpit();
+    this.paraCockpit = createParagliderCockpit();
+    this.cockpitHolder.add(this.hangCockpit.root);
+    this.cockpitHolder.add(this.paraCockpit.root);
+    this.paraCockpit.root.visible = false;
+
+    // 3rd-person player wing (for chase cam) & opponent wing (for net_2p)
+    this.playerThirdWing = null;
+    this.playerThirdWingType = null;
+    this.remoteWing = null;
+    this.remoteWingType = null;
+
+    // Lighting
+    this.hemiLight = new THREE.HemisphereLight(0x9ec8e8, 0xc2613a, 0.85);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff3d1, 1.55);
+    this.sunLight.position.set(320, 480, -400);
+    this.scene.add(this.sunLight);
+
+    // Sky dome + sun disc
+    this.skyMat = this.createSkyMaterial();
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2900, 24, 16), this.skyMat);
+    this.scene.add(skyMesh);
+
+    this.sunDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(110, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false })
+    );
+    this.scene.add(this.sunDisc);
+
+    // Dynamic visual registries
+    this.cloudMeshes = new Map();
+    this.thermalMeshes = new Map();
+    this.birdMeshes = new Map();
+    this.sinkMeshes = [];
+    this.devilMeshes = [];
+    this.ridgeWispMeshes = [];
+    this.windSocks = [];
+    this.pylonRings = [];
+    this.lightningMesh = null;
+    this.impactPuffMeshes = [];
+
+    this.resize();
+  }
+
+  createSkyMaterial() {
+    return new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x1b3a8a) },
+        horizonColor: { value: new THREE.Color(0x9ec8e8) },
+        bottomColor: { value: new THREE.Color(0xc98b63) },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = position;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 horizonColor;
+        uniform vec3 bottomColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          vec3 col = h >= 0.0
+            ? mix(horizonColor, topColor, pow(h, 0.55))
+            : mix(horizonColor, bottomColor, pow(-h, 0.45));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+  }
+
+  setRetroMode(enabled) {
+    this.retroMode = enabled;
+    this.canvas.style.imageRendering = enabled ? 'pixelated' : 'auto';
+    this.resize();
+  }
+
+  resize() {
+    const parent = this.canvas.parentElement;
+    const w = parent ? parent.clientWidth : window.innerWidth;
+    const h = parent ? parent.clientHeight : window.innerHeight;
+    if (w <= 0 || h <= 0) return;
+
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+
+    if (this.retroMode) {
+      // Crisp low-res retro 3D mode (like C64/early 90s flight sim)
+      this.renderer.setPixelRatio(1);
+      const scale = Math.min(1, 360 / w);
+      this.renderer.setSize(Math.max(240, Math.round(w * scale)), Math.max(150, Math.round(h * scale)), false);
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setSize(w, h, false);
+    }
+  }
+
+  clearGroup(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      child.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+    }
+  }
+
+  buildWorld(level) {
+    this.clearGroup(this.worldGroup);
+    this.clearGroup(this.dynamicGroup);
+    this.cloudMeshes.clear();
+    this.thermalMeshes.clear();
+    this.birdMeshes.clear();
+    this.sinkMeshes = [];
+    this.devilMeshes = [];
+    this.ridgeWispMeshes = [];
+    this.windSocks = [];
+    this.pylonRings = [];
+    this.impactPuffMeshes = [];
+
+    // Update sky, lighting & fog for course palette
+    this.skyMat.uniforms.topColor.value.setHex(level.skyTop);
+    this.skyMat.uniforms.horizonColor.value.setHex(level.skyHorizon);
+    this.skyMat.uniforms.bottomColor.value.setHex(level.groundColor);
+    this.scene.fog = new THREE.FogExp2(level.fogColor, 0.00058);
+    this.hemiLight.color.setHex(level.skyHorizon);
+    this.hemiLight.groundColor.setHex(level.groundColor);
+    this.sunLight.color.setHex(level.sunColor);
+
+    const sunDir = new THREE.Vector3(380, 420, -level.length * 0.7);
+    this.sunLight.position.copy(sunDir);
+    this.sunDisc.position.copy(sunDir.clone().normalize().multiplyScalar(2500));
+    this.sunDisc.lookAt(0, 0, 0);
+
+    // 1. Procedural 3D Desert Valley Terrain Mesh
+    this.buildTerrainMesh(level);
+
+    // 2. Launch Cliff Pad & Windsock
+    this.buildLaunchPad(level);
+
+    // 3. Turn Pylon (far outbound) & Start/Finish Pylon (near cliff)
+    this.buildPylon(level.pylonX, level.pylonZ, level, 0xe04838, 0x67b6bd, 'TURN');
+    this.buildPylon(level.finishX, level.finishZ, level, 0x55a049, 0xbfce72, 'FINISH');
+
+    // 4. Static Sink Zones
+    this.buildSinkZones(level);
+
+    // 5. Dust Devils
+    this.buildDustDevils(level);
+
+    // 6. Clouds
+    this.buildClouds(level);
+
+    // 7. Windward Ridge Lift Wisps around mountains
+    this.buildRidgeWisps(level);
+  }
+
+  buildTerrainMesh(level) {
+    const width = WORLD_HALF_W * 2;
+    const zMin = -(level.length + 460);
+    const zMax = 240;
+    const depth = zMax - zMin;
+    const segX = 110;
+    const segZ = 160;
+
+    const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
+    geo.rotateX(-Math.PI / 2);
+
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+
+    const cGround = new THREE.Color(level.groundColor);
+    const cDune = new THREE.Color(level.duneColor);
+    const cRock = new THREE.Color(level.rockColor);
+    const cPeak = new THREE.Color(level.peakColor);
+    const cCliffTop = new THREE.Color(0xcfa06e);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i) + (zMin + zMax) * 0.5;
+      const vy = sampleTerrainHeight(vx, vz, level);
+      pos.setXYZ(i, vx, vy, vz);
+
+      // Color by elevation & zone
+      if (vz >= -4 && vy > CLIFF_Y - 4) {
+        tmp.copy(cCliffTop);
+      } else if (vy < 5.5) {
+        const blend = Math.max(0, Math.min(1, vy / 5.5));
+        tmp.copy(cGround).lerp(cDune, blend);
+      } else if (vy < 55) {
+        const blend = (vy - 5.5) / 49.5;
+        tmp.copy(cDune).lerp(cRock, blend);
+      } else {
+        const blend = Math.min(1, (vy - 55) / 70);
+        tmp.copy(cRock).lerp(cPeak, blend);
+      }
+
+      // Subtle checker/sand variation
+      const grit = (Math.sin(vx * 0.08) * Math.cos(vz * 0.08)) * 0.035;
+      colors[i * 3] = Math.max(0, Math.min(1, tmp.r + grit));
+      colors[i * 3 + 1] = Math.max(0, Math.min(1, tmp.g + grit));
+      colors[i * 3 + 2] = Math.max(0, Math.min(1, tmp.b + grit));
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    this.worldGroup.add(mesh);
+  }
+
+  buildLaunchPad(level) {
+    // Runway / launch ramp markers on cliff edge
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.9 });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 26), padMat);
+    pad.position.set(0, CLIFF_Y + 0.15, CLIFF_Z + 12);
+    this.worldGroup.add(pad);
+
+    // White edge chevron lines
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea });
+    for (const sx of [-9, 9]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 24), stripeMat);
+      stripe.position.set(sx, CLIFF_Y + 0.2, CLIFF_Z + 12);
+      this.worldGroup.add(stripe);
+    }
+
+    // Wind sock at cliff edge
+    this.addWindSock(16, CLIFF_Y, CLIFF_Z + 2);
+    this.addWindSock(-16, CLIFF_Y, CLIFF_Z + 2);
+  }
+
+  addWindSock(x, groundY, z) {
+    const group = new THREE.Group();
+    group.position.set(x, groundY, z);
+
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.28, 12, 6),
+      new THREE.MeshStandardMaterial({ color: 0xd8dde3, metalness: 0.5, roughness: 0.4 })
+    );
+    pole.position.y = 6;
+    group.add(pole);
+
+    const sockPivot = new THREE.Group();
+    sockPivot.position.y = 11.5;
+    group.add(sockPivot);
+
+    const sockGeo = new THREE.ConeGeometry(1.1, 6.5, 8, 1, true);
+    sockGeo.rotateX(Math.PI / 2);
+    sockGeo.translate(0, 0, 3.25);
+    const sock = new THREE.Mesh(
+      sockGeo,
+      new THREE.MeshStandardMaterial({ color: 0xff6b2b, side: THREE.DoubleSide, roughness: 0.6 })
+    );
+    sockPivot.add(sock);
+
+    this.worldGroup.add(group);
+    this.windSocks.push({ pivot: sockPivot, sock, z });
+  }
+
+  buildPylon(x, z, level, towerColor, beaconColor, kind) {
+    const groundY = sampleTerrainHeight(x, z, level);
+    const group = new THREE.Group();
+    group.position.set(x, groundY, z);
+
+    const height = kind === 'TURN' ? 145 : 105;
+    const segments = 6;
+    const segH = height / segments;
+
+    for (let i = 0; i < segments; i++) {
+      const rBot = 5.5 - (i / segments) * 2.5;
+      const rTop = 5.5 - ((i + 1) / segments) * 2.5;
+      const segMat = new THREE.MeshStandardMaterial({
+        color: i % 2 === 0 ? towerColor : 0xf4f1ea,
+        roughness: 0.5,
+      });
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 8), segMat);
+      seg.position.y = i * segH + segH * 0.5;
+      group.add(seg);
+    }
+
+    // Glowing beacon orb on top
+    const orb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(6.5, 0),
+      new THREE.MeshBasicMaterial({ color: beaconColor })
+    );
+    orb.position.y = height + 7;
+    group.add(orb);
+
+    // Translucent vertical light beam for long-range visibility
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.2, 230, 8, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: beaconColor,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    beam.position.y = 115;
+    group.add(beam);
+
+    // Floating checkpoint ring around pylon
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(level.pylonRadius * 0.85, 1.4, 8, 28),
+      new THREE.MeshBasicMaterial({
+        color: beaconColor,
+        transparent: true,
+        opacity: 0.55,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = Math.max(45, CLIFF_Y - groundY - 10);
+    group.add(ring);
+    this.pylonRings.push({ ring, orb, kind, baseY: ring.position.y });
+
+    this.worldGroup.add(group);
+  }
+
+  buildClouds(level) {
+    for (const c of level.clouds) {
+      const g = new THREE.Group();
+      const baseColor = c.isStorm ? 0x3b3648 : 0xf7f9fc;
+      const mat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        flatShading: true,
+        roughness: 0.95,
+      });
+
+      const puffs = 5;
+      for (let i = 0; i < puffs; i++) {
+        const ang = (i / puffs) * Math.PI * 2 + c.phase;
+        const dist = i === 0 ? 0 : c.radius * 0.42;
+        const r = i === 0 ? c.radius * 0.55 : c.radius * (0.35 + (i % 2) * 0.1);
+        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+        puff.scale.set(1.25, 0.52, 1.15);
+        puff.position.set(Math.cos(ang) * dist, i === 0 ? 4 : -2, Math.sin(ang) * dist);
+        g.add(puff);
+      }
+
+      // Pre-strike electric glow underneath storm clouds
+      let sparkMesh = null;
+      if (c.isStorm) {
+        sparkMesh = new THREE.Mesh(
+          new THREE.ConeGeometry(c.radius * 0.45, 22, 6, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xaeefff,
+            transparent: true,
+            opacity: 0,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        sparkMesh.position.y = -18;
+        g.add(sparkMesh);
+      }
+
+      g.position.set(c.x, c.y, c.z);
+      this.dynamicGroup.add(g);
+      this.cloudMeshes.set(c.id, { group: g, mat, sparkMesh });
+    }
+  }
+
+  buildSinkZones(level) {
+    for (const sz of level.sinkZones) {
+      const height = Math.max(40, sz.topY - sz.bottomY);
+      const g = new THREE.Group();
+      g.position.set(sz.x, sz.bottomY + height * 0.5, sz.z);
+
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(sz.radius, sz.radius * 0.88, height, 14, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0x8b3f96,
+          transparent: true,
+          opacity: 0.14,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      g.add(outer);
+
+      // Downward-moving purple chevron rings
+      const rings = [];
+      for (let i = 0; i < 4; i++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(sz.radius * 0.62, 0.9, 6, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xc06ad1,
+            transparent: true,
+            opacity: 0.32,
+            depthWrite: false,
+          })
+        );
+        ring.rotation.x = Math.PI / 2;
+        g.add(ring);
+        rings.push(ring);
+      }
+
+      this.dynamicGroup.add(g);
+      this.sinkMeshes.push({ group: g, rings, sz, height });
+    }
+  }
+
+  buildDustDevils(level) {
+    for (const dd of level.dustDevils) {
+      const g = new THREE.Group();
+      const funnel = new THREE.Mesh(
+        new THREE.CylinderGeometry(dd.radius * 0.95, dd.radius * 0.22, dd.height, 10, 4, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xd99b52,
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      funnel.position.y = dd.height * 0.5;
+      g.add(funnel);
+
+      const core = new THREE.Mesh(
+        new THREE.CylinderGeometry(dd.radius * 0.45, dd.radius * 0.12, dd.height * 0.92, 8, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xf2cb7e,
+          transparent: true,
+          opacity: 0.35,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      core.position.y = dd.height * 0.46;
+      g.add(core);
+
+      this.dynamicGroup.add(g);
+      this.devilMeshes.push({ group: g, funnel, dd });
+    }
+  }
+
+  buildRidgeWisps(level) {
+    const wispMat = new THREE.MeshBasicMaterial({
+      color: 0xe6f7ff,
+      transparent: true,
+      opacity: 0.25,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    for (const m of level.mountains) {
+      for (let i = 0; i < 6; i++) {
+        const wisp = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 16), wispMat);
+        this.dynamicGroup.add(wisp);
+        this.ridgeWispMeshes.push({ mesh: wisp, mountain: m, index: i });
+      }
+    }
+  }
+
+  createThermalVisual(th) {
+    const height = Math.max(40, th.topY - th.bottomY);
+    const g = new THREE.Group();
+
+    // Outer soft cyan cylinder
+    const outer = new THREE.Mesh(
+      new THREE.CylinderGeometry(th.radius, th.radius * 0.82, height, 14, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0x67b6bd,
+        transparent: true,
+        opacity: 0.13,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    outer.position.y = height * 0.5;
+    g.add(outer);
+
+    // Brighter white-cyan inner core
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(th.radius * 0.38, th.radius * 0.3, height, 10, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xdcfaff,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    core.position.y = height * 0.5;
+    g.add(core);
+
+    // Rising helical rings
+    const rings = [];
+    for (let i = 0; i < 5; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(th.radius * 0.68, 0.85, 6, 18),
+        new THREE.MeshBasicMaterial({
+          color: 0xaef2ff,
+          transparent: true,
+          opacity: 0.38,
+          depthWrite: false,
+        })
+      );
+      ring.rotation.x = Math.PI / 2;
+      g.add(ring);
+      rings.push(ring);
+    }
+
+    this.dynamicGroup.add(g);
+    return { group: g, outer, core, rings, height };
+  }
+
+  createBirdVisual() {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0x1a1714, side: THREE.DoubleSide });
+
+    const leftWing = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.4), mat);
+    leftWing.rotation.x = -Math.PI / 2;
+    leftWing.position.x = -2.75;
+
+    const rightWing = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.4), mat);
+    rightWing.rotation.x = -Math.PI / 2;
+    rightWing.position.x = 2.75;
+
+    const leftPivot = new THREE.Group();
+    leftPivot.add(leftWing);
+    const rightPivot = new THREE.Group();
+    rightPivot.add(rightWing);
+
+    g.add(leftPivot, rightPivot);
+    this.dynamicGroup.add(g);
+    return { group: g, leftPivot, rightPivot };
+  }
+
+  triggerLightningBolt(fromPos, toPos) {
+    if (this.lightningMesh) {
+      this.dynamicGroup.remove(this.lightningMesh);
+      this.lightningMesh.geometry.dispose();
+      this.lightningMesh.material.dispose();
+      this.lightningMesh = null;
+    }
+
+    const pts = [];
+    const steps = 10;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const p = new THREE.Vector3().lerpVectors(fromPos, toPos, t);
+      if (i > 0 && i < steps) {
+        p.x += (Math.random() - 0.5) * 18;
+        p.z += (Math.random() - 0.5) * 18;
+      }
+      pts.push(p);
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({ color: 0xe8fbff, linewidth: 3 });
+    this.lightningMesh = new THREE.Line(geo, mat);
+    this.lightningMesh.userData.timer = 0.45;
+    this.dynamicGroup.add(this.lightningMesh);
+  }
+
+  spawnImpactPuffs(x, y, z) {
+    for (let i = 0; i < 12; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 8 + Math.random() * 18;
+      const mesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.2 + Math.random() * 2, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xd9a06c,
+          transparent: true,
+          opacity: 0.85,
+          roughness: 1,
+        })
+      );
+      mesh.position.set(x, y + 1, z);
+      this.dynamicGroup.add(mesh);
+      this.impactPuffMeshes.push({
+        mesh,
+        vx: Math.cos(ang) * spd,
+        vy: 8 + Math.random() * 16,
+        vz: Math.sin(ang) * spd,
+        life: 0.8 + Math.random() * 0.45,
+        maxLife: 1.25,
+      });
+    }
+  }
+
+  syncRemoteWing(remoteRacer, visible) {
+    if (!visible) {
+      if (this.remoteWing) this.remoteWing.visible = false;
+      return;
+    }
+    const wt = remoteRacer.wing === 'para' ? 'para' : 'hang';
+    if (!this.remoteWing || this.remoteWingType !== wt) {
+      if (this.remoteWing) this.scene.remove(this.remoteWing);
+      this.remoteWing = createThirdPersonWing(wt, 0x55a049, 0xbfce72);
+      this.remoteWingType = wt;
+      this.scene.add(this.remoteWing);
+    }
+    this.remoteWing.visible = true;
+    this.remoteWing.position.set(remoteRacer.x, remoteRacer.y, remoteRacer.z);
+    this.remoteWing.rotation.order = 'YXZ';
+    this.remoteWing.rotation.y = remoteRacer.yaw;
+    this.remoteWing.rotation.x = -remoteRacer.pitch * 0.35;
+    this.remoteWing.rotation.z = -remoteRacer.roll;
+  }
+
+  updateAndRender(level, localRacer, remoteRacer, opts) {
+    const {
+      elapsed,
+      dt,
+      state,
+      varioMode,
+      showRemote,
+    } = opts;
+
+    // 1. Animate clouds
+    for (const c of level.clouds) {
+      const entry = this.cloudMeshes.get(c.id);
+      if (!entry) continue;
+      entry.group.position.set(c.x, c.y, c.z);
+      if (c.isStorm) {
+        const shade = 1 - c.darkness * 0.68;
+        entry.mat.color.setRGB(0.32 * shade, 0.28 * shade, 0.42 * shade);
+        if (entry.sparkMesh) {
+          entry.sparkMesh.material.opacity = c.preStrike ? 0.35 + Math.random() * 0.45 : 0;
+          entry.sparkMesh.rotation.y += dt * 8;
+        }
+      } else {
+        const s = 0.72 + (c.maturity ?? 0.8) * 0.38;
+        entry.group.scale.setScalar(s);
+      }
+    }
+
+    // 2. Sync & animate thermals (and soaring birds for Vario Mode)
+    const activeThermalIds = new Set();
+    const showThermalVisuals = state === 'title' || !varioMode;
+
+    for (const th of level.thermals) {
+      if (!th.visible) continue;
+      activeThermalIds.add(th.id);
+
+      let tv = this.thermalMeshes.get(th.id);
+      if (!tv) {
+        tv = this.createThermalVisual(th);
+        this.thermalMeshes.set(th.id, tv);
+      }
+      tv.group.visible = showThermalVisuals;
+      tv.group.position.set(th.x, th.bottomY, th.z);
+      tv.group.scale.y = Math.max(0.05, th.reveal);
+
+      const isActive = localRacer.activeThermal === th;
+      tv.outer.material.opacity = isActive ? 0.2 : 0.12;
+      tv.core.material.opacity = isActive ? 0.28 : 0.16;
+
+      tv.rings.forEach((ring, idx) => {
+        const cycle = ((elapsed * 0.28 + idx / tv.rings.length + th.phase) % 1);
+        ring.position.y = cycle * tv.height;
+        ring.material.opacity = Math.sin(cycle * Math.PI) * (isActive ? 0.55 : 0.32);
+      });
+
+      // Soaring birds (always visible when th.hasBird; especially critical in Vario Mode)
+      if (th.hasBird) {
+        let bv = this.birdMeshes.get(th.id);
+        if (!bv) {
+          bv = this.createBirdVisual();
+          this.birdMeshes.set(th.id, bv);
+        }
+        const ang = elapsed * 1.15 + th.birdPhase;
+        const r = th.radius * 0.52;
+        const by = th.bottomY + (th.topY - th.bottomY) * th.birdAlt + Math.sin(elapsed * 0.9 + th.birdPhase) * 8;
+        bv.group.position.set(th.x + Math.cos(ang) * r, by, th.z + Math.sin(ang) * r);
+        bv.group.rotation.y = -ang;
+        bv.group.rotation.z = 0.35; // Banked into circle
+        const flap = Math.sin(elapsed * 4.5 + th.birdPhase) * 0.22;
+        bv.leftPivot.rotation.z = flap;
+        bv.rightPivot.rotation.z = -flap;
+      }
+    }
+
+    // Cleanup expired thermals/birds
+    for (const [id, tv] of this.thermalMeshes.entries()) {
+      if (!activeThermalIds.has(id)) {
+        this.dynamicGroup.remove(tv.group);
+        this.thermalMeshes.delete(id);
+      }
+    }
+    for (const [id, bv] of this.birdMeshes.entries()) {
+      if (!activeThermalIds.has(id)) {
+        this.dynamicGroup.remove(bv.group);
+        this.birdMeshes.delete(id);
+      }
+    }
+
+    // 3. Sink zones
+    for (const item of this.sinkMeshes) {
+      item.group.visible = showThermalVisuals;
+      item.rings.forEach((ring, idx) => {
+        const cycle = 1 - ((elapsed * 0.34 + idx / item.rings.length + item.sz.phase) % 1);
+        ring.position.y = (cycle - 0.5) * item.height;
+        ring.material.opacity = Math.sin(cycle * Math.PI) * 0.34;
+      });
+    }
+
+    // 4. Dust devils
+    for (const item of this.devilMeshes) {
+      const gy = sampleTerrainHeight(item.dd.x, item.dd.z, level);
+      item.group.position.set(item.dd.x, gy, item.dd.z);
+      item.funnel.rotation.y += dt * 6.5;
+    }
+
+    // 5. Windward ridge wisps
+    for (const w of this.ridgeWispMeshes) {
+      w.mesh.visible = showThermalVisuals;
+      if (!showThermalVisuals) continue;
+      const m = w.mountain;
+      const wind = getWindAt(level, m.z);
+      const wspd = Math.hypot(wind.wx, wind.wz);
+      if (wspd < 1.2) {
+        w.mesh.visible = false;
+        continue;
+      }
+      // Place wisps on the windward face of the mountain
+      const windAng = Math.atan2(-wind.wz, -wind.wx);
+      const spread = ((w.index / 5) - 0.5) * 1.1;
+      const ang = windAng + spread;
+      const distFactor = 0.45 + ((w.index * 0.17) % 0.35);
+      const wx = m.x + Math.cos(ang) * m.rx * distFactor;
+      const wz = m.z + Math.sin(ang) * m.rz * distFactor;
+      const gy = sampleTerrainHeight(wx, wz, level);
+      const rise = ((elapsed * 0.45 + w.index * 0.2) % 1) * 32;
+      w.mesh.position.set(wx, gy + 6 + rise, wz);
+      w.mesh.lookAt(this.camera.position.x, gy + 6 + rise, this.camera.position.z);
+    }
+
+    // 6. Wind socks & pylon rings
+    for (const ws of this.windSocks) {
+      const wind = getWindAt(level, ws.z);
+      const ang = Math.atan2(wind.wx, wind.wz);
+      ws.pivot.rotation.y = ang + Math.sin(elapsed * 5 + ws.z) * 0.08;
+      const spd = Math.hypot(wind.wx, wind.wz);
+      ws.sock.scale.z = 0.55 + Math.min(0.65, spd * 0.06);
+    }
+
+    for (const pr of this.pylonRings) {
+      pr.orb.rotation.y += dt * 1.4;
+      pr.ring.position.y = pr.baseY + Math.sin(elapsed * 2.2) * 3.5;
+    }
+
+    // 7. Lightning bolt fade
+    if (this.lightningMesh) {
+      this.lightningMesh.userData.timer -= dt;
+      if (this.lightningMesh.userData.timer <= 0) {
+        this.dynamicGroup.remove(this.lightningMesh);
+        this.lightningMesh.geometry.dispose();
+        this.lightningMesh.material.dispose();
+        this.lightningMesh = null;
+      }
+    }
+
+    // 8. Impact dust puffs
+    for (let i = this.impactPuffMeshes.length - 1; i >= 0; i--) {
+      const p = this.impactPuffMeshes[i];
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.vy -= 18 * dt;
+      p.mesh.scale.multiplyScalar(1 + dt * 1.2);
+      p.life -= dt;
+      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.85);
+      if (p.life <= 0) {
+        this.dynamicGroup.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
+        this.impactPuffMeshes.splice(i, 1);
+      }
+    }
+
+    // 9. Camera & Cockpit positioning
+    if (state === 'title') {
+      // Sweeping scenic flyover of the desert valley & launch cliff on title screen
+      this.cockpitHolder.visible = false;
+      if (this.playerThirdWing) this.playerThirdWing.visible = false;
+      const orbitZ = -260 - ((elapsed * 32) % Math.max(400, level.length - 420));
+      const orbitX = Math.sin(elapsed * 0.18) * 140;
+      const orbitY = CLIFF_Y + 25 + Math.sin(elapsed * 0.3) * 14;
+      this.camera.position.set(orbitX, orbitY, orbitZ);
+      this.camera.lookAt(0, CLIFF_Y * 0.45, orbitZ - 260);
+    } else {
+      const wingType = localRacer.wing === 'para' ? 'para' : 'hang';
+      const isFpv = this.cameraMode === 'fpv';
+
+      this.cockpitHolder.visible = isFpv && localRacer.state !== 'crashed';
+      this.hangCockpit.root.visible = wingType === 'hang';
+      this.paraCockpit.root.visible = wingType === 'para';
+
+      if (wingType === 'hang') this.hangCockpit.update(localRacer, elapsed);
+      else this.paraCockpit.update(localRacer, elapsed);
+
+      // Smooth damped camera roll/pitch for comfort
+      this.smoothedRoll += (localRacer.roll - this.smoothedRoll) * Math.min(1, dt * 7);
+      this.smoothedPitch += (localRacer.pitch - this.smoothedPitch) * Math.min(1, dt * 6);
+
+      if (isFpv) {
+        if (this.playerThirdWing) this.playerThirdWing.visible = false;
+
+        this.camera.position.set(localRacer.x, localRacer.y, localRacer.z);
+        if (localRacer.state === 'falling') {
+          this.camera.rotation.y = localRacer.yaw + localRacer.tumbleRoll * 0.4;
+          this.camera.rotation.x = -0.35 + Math.sin(localRacer.tumblePitch) * 0.65;
+          this.camera.rotation.z = Math.cos(localRacer.tumbleRoll) * 0.85;
+        } else {
+          // Subtle look-into-turn yaw lead + optional free-look offset
+          const turnLead = -this.smoothedRoll * 0.16;
+          this.camera.rotation.y = localRacer.yaw + turnLead + this.lookYawOffset;
+          this.camera.rotation.x = -this.smoothedPitch * 0.24 + this.lookPitchOffset;
+          // Damped horizon roll (70% of wing bank) keeps horizon intuitive & comfortable
+          this.camera.rotation.z = -this.smoothedRoll * 0.7;
+        }
+      } else {
+        // 3rd-person chase camera
+        if (!this.playerThirdWing || this.playerThirdWingType !== wingType) {
+          if (this.playerThirdWing) this.scene.remove(this.playerThirdWing);
+          this.playerThirdWing = createThirdPersonWing(wingType, 0xe64833, 0xf7c948);
+          this.playerThirdWingType = wingType;
+          this.scene.add(this.playerThirdWing);
+        }
+        this.playerThirdWing.visible = localRacer.state !== 'crashed';
+        this.playerThirdWing.position.set(localRacer.x, localRacer.y, localRacer.z);
+        this.playerThirdWing.rotation.order = 'YXZ';
+        this.playerThirdWing.rotation.y = localRacer.yaw;
+        this.playerThirdWing.rotation.x =
+          localRacer.state === 'falling' ? localRacer.tumblePitch : -this.smoothedPitch * 0.35;
+        this.playerThirdWing.rotation.z =
+          localRacer.state === 'falling' ? localRacer.tumbleRoll : -this.smoothedRoll;
+
+        const backX = Math.sin(localRacer.yaw) * 16;
+        const backZ = Math.cos(localRacer.yaw) * 16;
+        this.camera.position.set(localRacer.x + backX, localRacer.y + 5.5, localRacer.z + backZ);
+        this.camera.lookAt(localRacer.x, localRacer.y + 0.5, localRacer.z);
+      }
+    }
+
+    // 10. Sync remote 2P opponent glider if active
+    this.syncRemoteWing(remoteRacer, Boolean(showRemote && state !== 'title'));
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}

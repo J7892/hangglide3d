@@ -1,6 +1,6 @@
-// Commodore 64 SID-inspired Web Audio API Synthesizer
+// Web Audio Synthesizer: SID-inspired cues + 3D spatial thermal whoosh & continuous wind rush
 
-class SidAudio {
+class FlightAudio {
   constructor() {
     this.ctx = null;
     this.master = null;
@@ -8,6 +8,11 @@ class SidAudio {
     this.muted = false;
     this.musicTimer = null;
     this.musicStep = 0;
+
+    // Continuous wind rush nodes
+    this.windSrc = null;
+    this.windFilter = null;
+    this.windGain = null;
   }
 
   ensureContext() {
@@ -19,6 +24,7 @@ class SidAudio {
       this.master.gain.value = this.muted ? 0 : 0.28;
       this.master.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer();
+      this.setupWindRush();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -28,18 +34,53 @@ class SidAudio {
 
   createNoiseBuffer() {
     const sampleRate = this.ctx.sampleRate;
-    const length = sampleRate * 1.5;
+    const length = sampleRate * 2.0;
     const buffer = this.ctx.createBuffer(1, length, sampleRate);
     const data = buffer.getChannelData(0);
-    // LFSR-style stepped retro noise
     let hold = 0;
     for (let i = 0; i < length; i++) {
-      if (i % 4 === 0) {
-        hold = Math.random() * 2 - 1;
-      }
+      if (i % 3 === 0) hold = Math.random() * 2 - 1;
       data[i] = hold;
     }
     return buffer;
+  }
+
+  setupWindRush() {
+    if (!this.ctx || !this.noiseBuffer || this.windSrc) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.2;
+    filter.frequency.value = 420;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.0001;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start();
+
+    this.windSrc = src;
+    this.windFilter = filter;
+    this.windGain = gain;
+  }
+
+  updateWindRush(airspeed, active, buffetAmount = 0) {
+    if (!this.ctx || !this.windGain || !this.windFilter) return;
+    const now = this.ctx.currentTime;
+    if (!active || this.muted) {
+      this.windGain.gain.setTargetAtTime(0.0001, now, 0.08);
+      return;
+    }
+    const speedNorm = Math.max(0, Math.min(1, (airspeed - 14) / 36));
+    const targetGain = 0.03 + speedNorm * 0.14 + buffetAmount * 0.08;
+    const targetFreq = 260 + speedNorm * 820 - buffetAmount * 140;
+    this.windGain.gain.setTargetAtTime(targetGain, now, 0.08);
+    this.windFilter.frequency.setTargetAtTime(Math.max(120, targetFreq), now, 0.08);
   }
 
   setMuted(muted) {
@@ -100,9 +141,8 @@ class SidAudio {
     this.playTone(260, 0.06, 'triangle', 0.1, 0, 190);
   }
 
-  playThermalWhoosh(dx = 0) {
+  playThermalWhoosh(pan = 0, distRatio = 0.7) {
     if (this.muted || !this.ensureContext() || !this.noiseBuffer) return;
-    const distRatio = Math.max(0, 1 - Math.abs(dx) / 280);
     if (distRatio <= 0.05) return;
 
     const now = this.ctx.currentTime;
@@ -127,7 +167,7 @@ class SidAudio {
 
     if (typeof this.ctx.createStereoPanner === 'function') {
       const panner = this.ctx.createStereoPanner();
-      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, dx / 180)), now);
+      panner.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan)), now);
       gain.connect(panner);
       panner.connect(this.master);
     } else {
@@ -145,14 +185,14 @@ class SidAudio {
     this.playTone(base * 1.5, 0.11, 'square', 0.14, 0.1);
   }
 
+  // In 3D, vy > 0 is CLIMBING (high fast beeps); vy < 0 is SINKING (low slow beeps)
   playVarioBeep(vy) {
-    // vy < 0 is climbing (high-pitched fast beeps); vy > 0 is sinking (low-pitched slower beeps)
-    if (vy < -1.0) {
-      const climb = Math.min(1, (-vy - 1.0) / 14);
+    if (vy > 1.0) {
+      const climb = Math.min(1, (vy - 1.0) / 14);
       const freq = 760 + climb * 580;
       this.playTone(freq, 0.055, 'square', 0.12, 0);
-    } else if (vy > 1.5) {
-      const sink = Math.min(1, (vy - 1.5) / 14);
+    } else if (vy < -1.5) {
+      const sink = Math.min(1, (-vy - 1.5) / 14);
       const freq = 260 - sink * 85;
       this.playTone(freq, 0.085, 'triangle', 0.14, 0);
     }
@@ -165,7 +205,6 @@ class SidAudio {
   }
 
   playLightningStrike() {
-    // Sharp electric crackle followed by deep SID thunder rumble
     this.playTone(980, 0.09, 'sawtooth', 0.35, 0, 120);
     this.playNoise(0.18, 2200, 0.55, 0, 'highpass');
     this.playNoise(0.85, 220, 0.65, 0.06, 'lowpass');
@@ -188,7 +227,6 @@ class SidAudio {
 
   startTitleMusic() {
     if (this.muted || this.musicTimer || !this.ensureContext()) return;
-    // Classic C64-style 8-step arpeggio loop
     const lead = [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 392.0];
     const bass = [130.81, 130.81, 164.81, 164.81, 196.0, 196.0, 146.83, 196.0];
     this.musicStep = 0;
@@ -209,4 +247,4 @@ class SidAudio {
   }
 }
 
-export const sidAudio = new SidAudio();
+export const sidAudio = new FlightAudio();
