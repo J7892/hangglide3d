@@ -26,7 +26,7 @@ export class Renderer3D {
     this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 3400);
+    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 5200);
     this.camera.rotation.order = 'YXZ';
 
     this.retroMode = false;
@@ -70,7 +70,7 @@ export class Renderer3D {
 
     // Sky dome + sun disc
     this.skyMat = this.createSkyMaterial();
-    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2900, 24, 16), this.skyMat);
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4600, 24, 16), this.skyMat);
     this.scene.add(skyMesh);
 
     this.sunDisc = new THREE.Mesh(
@@ -192,7 +192,7 @@ export class Renderer3D {
 
     const sunDir = new THREE.Vector3(380, 420, -level.length * 0.7);
     this.sunLight.position.copy(sunDir);
-    this.sunDisc.position.copy(sunDir.clone().normalize().multiplyScalar(2500));
+    this.sunDisc.position.copy(sunDir.clone().normalize().multiplyScalar(3800));
     this.sunDisc.lookAt(0, 0, 0);
 
     // 1. Procedural 3D Desert Valley Terrain Mesh
@@ -224,7 +224,7 @@ export class Renderer3D {
     const zMax = 240;
     const depth = zMax - zMin;
     const segX = 110;
-    const segZ = 160;
+    const segZ = 210;
 
     const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
     geo.rotateX(-Math.PI / 2);

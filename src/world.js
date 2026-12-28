@@ -17,7 +17,7 @@ export const DIFFICULTIES = [
     sinkZoneDelta: -1,
     stormDelta: -2,
     initialThermalsDelta: 2,
-    maxThermals: 13,
+    maxThermals: 11,
     thermalIntervalMin: 2.5,
   },
   {
@@ -27,7 +27,7 @@ export const DIFFICULTIES = [
     sinkZoneDelta: 0,
     stormDelta: 0,
     initialThermalsDelta: 0,
-    maxThermals: 10,
+    maxThermals: 9,
     thermalIntervalMin: 3.5,
   },
   {
@@ -37,7 +37,7 @@ export const DIFFICULTIES = [
     sinkZoneDelta: 2,
     stormDelta: 3,
     initialThermalsDelta: -2,
-    maxThermals: 7,
+    maxThermals: 6,
     thermalIntervalMin: 5.0,
   },
 ];
@@ -91,7 +91,7 @@ export const LEVELS = [
     id: 1,
     name: 'RED DESERT',
     scenery: 'dunes',
-    length: 1550,
+    length: 2400,
     skyTop: 0x1b3a8a,
     skyHorizon: 0x9ec8e8,
     fogColor: 0xc9b49a,
@@ -109,7 +109,7 @@ export const LEVELS = [
     id: 2,
     name: 'SCORCHED FLATS',
     scenery: 'mesas',
-    length: 1900,
+    length: 2900,
     skyTop: 0x261d5c,
     skyHorizon: 0xd9876c,
     fogColor: 0xc98c72,
@@ -127,7 +127,7 @@ export const LEVELS = [
     id: 3,
     name: 'SOLAR CANYON',
     scenery: 'canyon',
-    length: 2250,
+    length: 3400,
     skyTop: 0x104a7a,
     skyHorizon: 0x89d6de,
     fogColor: 0xb8c7c4,
@@ -286,8 +286,8 @@ export function createThermalAt(x, z, level, strength = 11.5, radius = 78, immed
     whooshDelay: immediate ? 0 : 1.15,
     visible: immediate,
     reveal: immediate ? 1 : 0,
-    life: 26 + Math.random() * 12,
-    hasBird: Math.random() < 0.55,
+    life: 22 + Math.random() * 8,
+    hasBird: Math.random() < 0.5,
     birdPhase: Math.random() * Math.PI * 2,
     birdAlt: 0.25 + Math.random() * 0.5,
   };
@@ -309,8 +309,8 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1]) {
   const def = {
     ...baseDef,
     id: levelIndex + 1,
-    length: Math.min(3200, baseDef.length + extra * 250),
-    stormCount: baseDef.stormCount + Math.min(5, extra),
+    length: Math.min(4800, baseDef.length + extra * 300),
+    stormCount: baseDef.stormCount + Math.min(6, extra),
     mountainCount: Math.min(5, baseDef.mountainCount + Math.floor(extra / 2)),
   };
 
@@ -457,9 +457,9 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     });
   }
 
-  // Seed thermals (~75% under clouds, ~25% blue thermals)
+  // Seed thermals (~75% under clouds, ~25% blue thermals) matching original 2D counts
   level.thermals = [];
-  const targetCount = Math.max(4, 7 + levelIndex + diff.initialThermalsDelta);
+  const targetCount = Math.max(2, 5 + levelIndex + diff.initialThermalsDelta);
   const eligibleClouds = level.clouds
     .filter((c) => c.z <= usableMaxZ && c.z >= usableMinZ && (c.isStorm || c.inStreet || c.maturity >= 0.55))
     .sort((a, b) => (b.inStreet ? 1 : 0) - (a.inStreet ? 1 : 0) || Math.random() - 0.5);
@@ -471,11 +471,6 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     if (!clearOfSinkZone(c.x, c.z, radius, level)) continue;
     const str = c.isStorm ? 16.5 : c.inStreet ? 13.0 : 11.5;
     level.thermals.push(createThermalAt(c.x, c.z, level, str, radius, true));
-  }
-
-  // Always guarantee one welcoming thermal near launch so player can climb right away
-  if (!level.thermals.some((th) => th.z > -320 && Math.abs(th.x) < 130)) {
-    level.thermals.push(createThermalAt((Math.random() - 0.5) * 90, -210, level, 12.0, 84, true));
   }
 
   let attempts = 0;
