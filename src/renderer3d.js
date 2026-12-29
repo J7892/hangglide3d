@@ -1176,9 +1176,15 @@ export class Renderer3D {
         this.playerThirdWing.rotation.z =
           localRacer.state === 'falling' ? localRacer.tumbleRoll : -this.smoothedRoll;
 
-        const backX = Math.sin(localRacer.yaw) * 16;
-        const backZ = Math.cos(localRacer.yaw) * 16;
-        this.camera.position.set(localRacer.x + backX, localRacer.y + 5.5, localRacer.z + backZ);
+        // Orbit chase camera smoothly with Q/E glance or mouse-drag look-around
+        const orbitYaw = localRacer.yaw + this.lookYawOffset;
+        const orbitElev = Math.max(-0.45, Math.min(1.05, 0.32 - this.lookPitchOffset));
+        const dist = 16.8;
+        const horiz = Math.cos(orbitElev) * dist;
+        const backX = Math.sin(orbitYaw) * horiz;
+        const backZ = Math.cos(orbitYaw) * horiz;
+        const camY = localRacer.y + Math.sin(orbitElev) * dist;
+        this.camera.position.set(localRacer.x + backX, camY, localRacer.z + backZ);
         this.camera.lookAt(localRacer.x, localRacer.y + 0.5, localRacer.z);
       }
     }
