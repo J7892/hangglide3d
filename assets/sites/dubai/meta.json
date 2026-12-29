@@ -1,0 +1,70 @@
+{
+  "id": "dubai",
+  "name": "BURJ KHALIFA, DUBAI",
+  "tagline": "3D SKYLINE \u00b7 LAUNCH OFF 148TH FLOOR (555M)",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 5351,
+  "ty0": 3501,
+  "minElevM": 0.0,
+  "maxElevM": 192.7,
+  "worldSpan": 15600.0,
+  "worldMaxH": 170.4,
+  "speedScale": 0.45,
+  "waterY": 0.0,
+  "waterTol": 0.65,
+  "waterPlaneY": 0.45,
+  "hasBuildings": true,
+  "landmark": {
+    "type": "burj_khalifa",
+    "x": 3117.0,
+    "y": 4.4,
+    "z": 759.3,
+    "scale": 0.884
+  },
+  "prevailingWind": {
+    "wx": 3.4,
+    "wz": 2.4
+  },
+  "cloudY": 1650,
+  "maxFlightY": 1580,
+  "launch": {
+    "lat": 25.1972,
+    "lon": 55.27438,
+    "x": 3117.0,
+    "z": 759.3,
+    "elevM": 560.0,
+    "y": 495.0,
+    "baseY": 4.4,
+    "yaw": 2.0983
+  },
+  "turnPylon": {
+    "name": "Dubai Frame TP1",
+    "lat": 25.2355,
+    "lon": 55.3004,
+    "x": 5426.2,
+    "z": -2997.8,
+    "elevM": 0.0,
+    "y": 0.0
+  },
+  "turnPylon2": {
+    "name": "Business Bay TP2",
+    "lat": 25.182,
+    "lon": 55.318,
+    "x": 6988.1,
+    "z": 2250.0,
+    "elevM": 4.0,
+    "y": 3.5
+  },
+  "finishPylon": {
+    "name": "Safa Park LZ",
+    "lat": 25.1825,
+    "lon": 55.2465,
+    "x": 642.7,
+    "z": 2200.9,
+    "elevM": 32.0,
+    "y": 28.3
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}

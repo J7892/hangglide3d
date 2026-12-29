@@ -768,6 +768,97 @@ export class Renderer3D {
       tower.add(beacon);
 
       this.worldGroup.add(tower);
+    } else if (lm.type === 'burj_khalifa') {
+      const s = lm.scale || 0.884; // world units per real meter
+      const tower = new THREE.Group();
+      tower.position.set(lm.x, lm.y, lm.z);
+
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x8eb8d6,
+        emissive: 0x1a3448,
+        emissiveIntensity: 0.35,
+        roughness: 0.18,
+        metalness: 0.78,
+      });
+      const silverMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.28,
+        metalness: 0.65,
+      });
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        roughness: 0.45,
+        metalness: 0.4,
+      });
+      const redMat = new THREE.MeshBasicMaterial({ color: 0xe63b2e });
+
+      // Central hexagonal glass core rising from 0 -> 585m
+      const coreH = 585 * s;
+      const core = new THREE.Mesh(
+        new THREE.CylinderGeometry(8.5 * s, 20 * s, coreH, 6),
+        glassMat
+      );
+      core.position.y = coreH * 0.5;
+      tower.add(core);
+
+      // Iconic Y-shaped 3-wing spiraling setback lobes (authentic telescoping Burj silhouette!)
+      // 3 wings spaced 120° apart, each stepping down in staggered heights
+      const wingTiers = [
+        // [wingIndex (0,1,2), radialOffsetM, radiusM, heightM]
+        [0, 34, 15, 110],
+        [1, 32, 15, 145],
+        [2, 30, 14, 180],
+        [0, 26, 13, 225],
+        [1, 24, 12.5, 270],
+        [2, 22, 12, 315],
+        [0, 19, 11, 365],
+        [1, 17, 10.5, 415],
+        [2, 15, 10, 465],
+        [0, 12.5, 9, 515],
+        [1, 10.5, 8.5, 558], // At The Top SKY Observatory level (555m launch!)
+        [2, 9, 8, 588],
+      ];
+      for (const [wIdx, radOff, rM, hM] of wingTiers) {
+        const ang = (wIdx * Math.PI * 2) / 3 + 0.35;
+        const lobe = new THREE.Mesh(
+          new THREE.CylinderGeometry(rM * 0.88 * s, rM * s, hM * s, 10),
+          wIdx % 2 === 0 ? glassMat : silverMat
+        );
+        lobe.position.set(Math.sin(ang) * radOff * s, (hM * 0.5) * s, Math.cos(ang) * radOff * s);
+        tower.add(lobe);
+      }
+
+      // 148th Floor "At The Top SKY" observation deck ring at 555m AGL
+      const skyDeck = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.5 * s, 19.5 * s, 4.5 * s, 18),
+        deckMat
+      );
+      skyDeck.position.y = 554 * s;
+      tower.add(skyDeck);
+
+      // Upper telescoping spire tiers (585m -> 740m)
+      const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(6.2 * s, 9.5 * s, 80 * s, 10), silverMat);
+      tier1.position.y = 625 * s;
+      tower.add(tier1);
+
+      const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(3.8 * s, 6.2 * s, 75 * s, 10), glassMat);
+      tier2.position.y = 702 * s;
+      tower.add(tier2);
+
+      // Iconic stainless-steel pinnacle spire (740m -> 828m) + aviation beacon
+      const spireH = 88 * s;
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65 * s, 3.4 * s, spireH, 10),
+        silverMat
+      );
+      spire.position.y = 740 * s + spireH * 0.5;
+      tower.add(spire);
+
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.2 * s, 10, 8), redMat);
+      beacon.position.y = 830 * s;
+      tower.add(beacon);
+
+      this.worldGroup.add(tower);
     }
   }
 

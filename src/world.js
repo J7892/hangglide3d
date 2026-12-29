@@ -461,6 +461,30 @@ export const COURSES = [
       sunColor: 0xfffaf0,
     },
   },
+  {
+    id: 'dubai',
+    label: 'BURJ KHALIFA, DUBAI (3D CITY)',
+    realSiteId: 'dubai',
+    def: {
+      name: 'BURJ KHALIFA, DUBAI',
+      tagline: '3D SKYLINE · LAUNCH OFF 148TH FLOOR (555M)',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 34,
+      startThermals: 9,
+      extraThermals: 12,
+      thermalRate: 2.6,
+      stormCount: 2,
+      skyTop: 0x164a92,
+      skyHorizon: 0xcbe0ee,
+      fogColor: 0xd8d3c8,
+      groundColor: 0xc8b292,
+      sunColor: 0xfff7e2,
+    },
+  },
 ];
 
 export const PROCEDURAL_COURSE_COUNT = 5;
