@@ -1,6 +1,6 @@
-# Hang Glider 3D
+# XC Sky Race 3D
 
-A first-person 3D WebGL soaring game built with Three.js, adapted from the classic desert Hang Glider game.
+A first-person 3D WebGL soaring game built with Three.js, adapted from XC Sky Race.
 
 ## Play Online
 

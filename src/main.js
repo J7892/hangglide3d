@@ -1,4 +1,4 @@
-// Hang Glider 3D — Main Game Loop, Input, State Machine, UI & Multiplayer
+// XC Sky Race 3D — Main Game Loop, Input, State Machine, UI & Multiplayer
 import * as THREE from 'three';
 import { sidAudio } from './audio.js';
 import { netManager } from './net.js';
@@ -301,7 +301,7 @@ function renderOverlay() {
   overlayBody.innerHTML = '';
 
   if (state === 'title') {
-    overlayTitle.textContent = 'HANG GLIDER 3D';
+    overlayTitle.textContent = 'XC SKY RACE 3D';
     const diff = getDifficulty();
     const rows = [
       ...GAME_MODES.map((m, idx) => ({
