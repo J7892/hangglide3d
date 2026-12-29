@@ -1,0 +1,68 @@
+{
+  "id": "paris",
+  "name": "EIFFEL TOWER, PARIS",
+  "tagline": "3D PARIS \u00b7 LAUNCH OFF THE SUMMIT DECK (276M)",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 4146,
+  "ty0": 2816,
+  "minElevM": 23.2,
+  "maxElevM": 140.4,
+  "worldSpan": 11400.0,
+  "worldMaxH": 103.6,
+  "speedScale": 0.45,
+  "hasBuildings": true,
+  "landmark": {
+    "type": "eiffel_tower",
+    "x": 604.7,
+    "y": 12.9,
+    "z": 625.5,
+    "yaw": -2.3951,
+    "scale": 0.884
+  },
+  "prevailingWind": {
+    "wx": 3.0,
+    "wz": -1.5
+  },
+  "cloudY": 1340,
+  "maxFlightY": 1270,
+  "launch": {
+    "lat": 48.85837,
+    "lon": 2.29448,
+    "x": 604.7,
+    "z": 625.5,
+    "elevM": 313.8,
+    "y": 256.9,
+    "baseY": 12.9,
+    "yaw": -2.3951
+  },
+  "turnPylon": {
+    "name": "Notre-Dame TP1",
+    "lat": 48.853,
+    "lon": 2.3499,
+    "x": 4198.8,
+    "z": 1154.8,
+    "elevM": 28.4,
+    "y": 4.6
+  },
+  "turnPylon2": {
+    "name": "Arc de Triomphe TP2",
+    "lat": 48.8738,
+    "lon": 2.295,
+    "x": 638.4,
+    "z": -895.8,
+    "elevM": 61.8,
+    "y": 34.1
+  },
+  "finishPylon": {
+    "name": "Champ de Mars LZ",
+    "lat": 48.8548,
+    "lon": 2.2995,
+    "x": 930.2,
+    "z": 977.4,
+    "elevM": 36.4,
+    "y": 11.6
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}

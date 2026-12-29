@@ -783,94 +783,98 @@ export class Renderer3D {
       tower.add(beacon);
 
       this.worldGroup.add(tower);
-    } else if (lm.type === 'burj_khalifa') {
+    } else if (lm.type === 'eiffel_tower') {
       const s = lm.scale || 0.884; // world units per real meter
       const tower = new THREE.Group();
       tower.position.set(lm.x, lm.y, lm.z);
+      // Align legs with Champ de Mars axis
+      tower.rotation.y = (lm.yaw ?? 0) + Math.PI * 0.25;
 
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0x8eb8d6,
-        emissive: 0x1a3448,
-        emissiveIntensity: 0.35,
-        roughness: 0.18,
-        metalness: 0.78,
+      const ironMat = new THREE.MeshStandardMaterial({
+        color: 0x6f5b4b, // Iconic "Eiffel Tower Brown" bronze-iron
+        roughness: 0.62,
+        metalness: 0.45,
       });
-      const silverMat = new THREE.MeshStandardMaterial({
-        color: 0xe2e8f0,
-        roughness: 0.28,
-        metalness: 0.65,
-      });
-      const deckMat = new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        roughness: 0.45,
+      const darkIronMat = new THREE.MeshStandardMaterial({
+        color: 0x4c3d32,
+        roughness: 0.7,
         metalness: 0.4,
       });
-      const redMat = new THREE.MeshBasicMaterial({ color: 0xe63b2e });
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0x877260,
+        roughness: 0.55,
+        metalness: 0.35,
+      });
+      const goldMat = new THREE.MeshBasicMaterial({ color: 0xffd27d });
 
-      // Central hexagonal glass core rising from 0 -> 585m
-      const coreH = 585 * s;
-      const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(8.5 * s, 20 * s, coreH, 6),
-        glassMat
-      );
-      core.position.y = coreH * 0.5;
-      tower.add(core);
+      const addBeam = (p1, p2, rTop, rBot, mat = ironMat) => {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 8), mat);
+        mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        tower.add(mesh);
+      };
 
-      // Iconic Y-shaped 3-wing spiraling setback lobes (authentic telescoping Burj silhouette!)
-      // 3 wings spaced 120° apart, each stepping down in staggered heights
-      const wingTiers = [
-        // [wingIndex (0,1,2), radialOffsetM, radiusM, heightM]
-        [0, 34, 15, 110],
-        [1, 32, 15, 145],
-        [2, 30, 14, 180],
-        [0, 26, 13, 225],
-        [1, 24, 12.5, 270],
-        [2, 22, 12, 315],
-        [0, 19, 11, 365],
-        [1, 17, 10.5, 415],
-        [2, 15, 10, 465],
-        [0, 12.5, 9, 515],
-        [1, 10.5, 8.5, 558], // At The Top SKY Observatory level (555m launch!)
-        [2, 9, 8, 588],
+      // 4 curved tapered lattice legs: Ground (52m) -> 1st Deck (57m) -> 2nd Deck (115m) -> 3rd Deck (276m)
+      const levels = [
+        { y: 0, r: 52, thick: 9.5 },
+        { y: 57, r: 35, thick: 6.5 },
+        { y: 115, r: 21, thick: 4.5 },
+        { y: 195, r: 10.5, thick: 3.0 },
+        { y: 276, r: 6.5, thick: 2.2 },
       ];
-      for (const [wIdx, radOff, rM, hM] of wingTiers) {
-        const ang = (wIdx * Math.PI * 2) / 3 + 0.35;
-        const lobe = new THREE.Mesh(
-          new THREE.CylinderGeometry(rM * 0.88 * s, rM * s, hM * s, 10),
-          wIdx % 2 === 0 ? glassMat : silverMat
-        );
-        lobe.position.set(Math.sin(ang) * radOff * s, (hM * 0.5) * s, Math.cos(ang) * radOff * s);
-        tower.add(lobe);
+
+      for (let corner = 0; corner < 4; corner++) {
+        const ang = (corner * Math.PI) / 2 + Math.PI / 4;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        for (let lv = 0; lv < levels.length - 1; lv++) {
+          const a = levels[lv];
+          const b = levels[lv + 1];
+          const p1 = new THREE.Vector3(ca * a.r * s, a.y * s, sa * a.r * s);
+          const p2 = new THREE.Vector3(ca * b.r * s, b.y * s, sa * b.r * s);
+          addBeam(p1, p2, b.thick * s, a.thick * s, ironMat);
+        }
       }
 
-      // 148th Floor "At The Top SKY" observation deck ring at 555m AGL
-      const skyDeck = new THREE.Mesh(
-        new THREE.CylinderGeometry(18.5 * s, 19.5 * s, 4.5 * s, 18),
-        deckMat
-      );
-      skyDeck.position.y = 554 * s;
-      tower.add(skyDeck);
+      // Cross-bracing struts between adjacent legs for unmistakable open lattice silhouette
+      for (const braceY of [38, 86, 155, 228]) {
+        const t = braceY / 276;
+        const r = (52 * Math.pow(1 - t, 1.55) + 6.5) * s;
+        for (let c = 0; c < 4; c++) {
+          const a1 = (c * Math.PI) / 2 + Math.PI / 4;
+          const a2 = ((c + 1) * Math.PI) / 2 + Math.PI / 4;
+          const p1 = new THREE.Vector3(Math.cos(a1) * r, braceY * s, Math.sin(a1) * r);
+          const p2 = new THREE.Vector3(Math.cos(a2) * r, braceY * s, Math.sin(a2) * r);
+          addBeam(p1, p2, 1.6 * s, 1.6 * s, darkIronMat);
+        }
+      }
 
-      // Upper telescoping spire tiers (585m -> 740m)
-      const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(6.2 * s, 9.5 * s, 80 * s, 10), silverMat);
-      tier1.position.y = 625 * s;
-      tower.add(tier1);
+      // 1st Floor Deck (57m), 2nd Floor Deck (115m) & Summit Launch Deck (276m)
+      const deck1 = new THREE.Mesh(new THREE.BoxGeometry(66 * s, 8 * s, 66 * s), deckMat);
+      deck1.position.y = 57 * s;
+      tower.add(deck1);
 
-      const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(3.8 * s, 6.2 * s, 75 * s, 10), glassMat);
-      tier2.position.y = 702 * s;
-      tower.add(tier2);
+      const deck2 = new THREE.Mesh(new THREE.BoxGeometry(39 * s, 7 * s, 39 * s), deckMat);
+      deck2.position.y = 115 * s;
+      tower.add(deck2);
 
-      // Iconic stainless-steel pinnacle spire (740m -> 828m) + aviation beacon
-      const spireH = 88 * s;
-      const spire = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.65 * s, 3.4 * s, spireH, 10),
-        silverMat
-      );
-      spire.position.y = 740 * s + spireH * 0.5;
+      const deck3 = new THREE.Mesh(new THREE.BoxGeometry(17 * s, 8 * s, 17 * s), deckMat);
+      deck3.position.y = 276 * s;
+      tower.add(deck3);
+
+      // Summit cupola & 330m broadcast antenna spire + golden Parisian beacon
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(3.2 * s, 6.2 * s, 16 * s, 12), ironMat);
+      cupola.position.y = 288 * s;
+      tower.add(cupola);
+
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.6 * s, 2.2 * s, 34 * s, 8), darkIronMat);
+      spire.position.y = 313 * s;
       tower.add(spire);
 
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.2 * s, 10, 8), redMat);
-      beacon.position.y = 830 * s;
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.4 * s, 10, 8), goldMat);
+      beacon.position.y = 331 * s;
       tower.add(beacon);
 
       this.worldGroup.add(tower);
