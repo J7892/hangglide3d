@@ -1981,8 +1981,8 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowDown') {
     if (!keys.down) tapSetSpeed(invertedPitch ? -1 : 1);
     keys.down = true;
-  } else if (k === 'a' || k === 'q') keys.glanceL = true;
-  else if (k === 'd' || k === 'e') keys.glanceR = true;
+  } else if (k === 'a') keys.glanceL = true;
+  else if (k === 'd') keys.glanceR = true;
   else if (k === 'w') keys.glanceU = true;
   else if (k === 's') keys.glanceD = true;
   else if (k === 'v') toggleCameraMode();
@@ -2028,8 +2028,8 @@ window.addEventListener('keyup', (e) => {
   else if (e.key === 'ArrowRight') keys.right = false;
   else if (e.key === 'ArrowUp') keys.up = false;
   else if (e.key === 'ArrowDown') keys.down = false;
-  else if (k === 'a' || k === 'q') keys.glanceL = false;
-  else if (k === 'd' || k === 'e') keys.glanceR = false;
+  else if (k === 'a') keys.glanceL = false;
+  else if (k === 'd') keys.glanceR = false;
   else if (k === 'w') keys.glanceU = false;
   else if (k === 's') keys.glanceD = false;
 });
