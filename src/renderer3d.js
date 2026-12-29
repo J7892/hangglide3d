@@ -27,7 +27,7 @@ export class Renderer3D {
     this.textureLoader = new THREE.TextureLoader();
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 28000);
+    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 45000);
     this.camera.rotation.order = 'YXZ';
 
     this.cameraMode = 'fpv'; // 'fpv' | 'chase'
@@ -71,11 +71,11 @@ export class Renderer3D {
 
     // Sky dome + sun disc (follows camera so long/high-altitude courses never clip sky)
     this.skyMat = this.createSkyMaterial();
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(25000, 24, 16), this.skyMat);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(38000, 24, 16), this.skyMat);
     this.scene.add(this.skyMesh);
 
     this.sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(640, 24),
+      new THREE.CircleGeometry(950, 24),
       new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false })
     );
     this.scene.add(this.sunDisc);
@@ -218,7 +218,7 @@ export class Renderer3D {
     this.skyMat.uniforms.topColor.value.setHex(level.skyTop);
     this.skyMat.uniforms.horizonColor.value.setHex(level.skyHorizon);
     this.skyMat.uniforms.bottomColor.value.setHex(level.groundColor);
-    this.scene.fog = new THREE.FogExp2(level.fogColor, level.realSite ? 0.000042 : 0.00046);
+    this.scene.fog = new THREE.FogExp2(level.fogColor, level.realSite ? 0.000032 : 0.00046);
     const isGolden = level.timeOfDay === 'golden';
     this.hemiLight.color.setHex(isGolden ? 0xffd6ad : level.skyHorizon);
     this.hemiLight.groundColor.setHex(isGolden ? 0x9e7054 : level.groundColor);
@@ -278,7 +278,7 @@ export class Renderer3D {
     // Real-world DEM terrain draped with satellite aerial imagery
     if (level.realSite) {
       const span = level.realSite.worldSpan;
-      const segs = 220;
+      const segs = span > 25000 ? 280 : 220;
       const geo = new THREE.PlaneGeometry(span, span, segs, segs);
       geo.rotateX(-Math.PI / 2);
 
@@ -1307,7 +1307,7 @@ export class Renderer3D {
     this.skyMesh.position.copy(this.camera.position);
     this.sunDisc.position
       .copy(this.camera.position)
-      .addScaledVector(this.sunUnitDir, 21000);
+      .addScaledVector(this.sunUnitDir, 32000);
     this.sunDisc.lookAt(this.camera.position);
 
     this.renderer.render(this.scene, this.camera);

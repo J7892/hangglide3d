@@ -1,24 +1,24 @@
 {
   "id": "mount7",
   "name": "MOUNT 7, GOLDEN BC",
-  "tagline": "REAL TOPOGRAPHY · COLUMBIA VALLEY XC",
-  "size": 512,
+  "tagline": "REAL TOPOGRAPHY \u00b7 COLUMBIA VALLEY XC",
+  "size": 768,
   "tileZoom": 12,
-  "tileGrid": 4,
+  "tileGrid": 6,
   "tx0": 715,
   "ty0": 1364,
   "minElevM": 770.0,
-  "maxElevM": 2749.0,
-  "worldSpan": 21000.0,
-  "worldMaxH": 1750.0,
+  "maxElevM": 2993.0,
+  "worldSpan": 31500.0,
+  "worldMaxH": 1965.8,
   "speedScale": 0.45,
   "cloudY": 2250,
   "maxFlightY": 2180,
   "launch": {
     "lat": 51.26,
     "lon": -116.87,
-    "x": 6715.4,
-    "z": 2808.1,
+    "x": 1465.3,
+    "z": -2442.2,
     "elevM": 1962.0,
     "y": 1054.1,
     "yaw": 1.0662
@@ -27,24 +27,28 @@
     "name": "Golden Airport TP1",
     "lat": 51.298,
     "lon": -116.98,
-    "x": 144.4,
-    "z": -821.0,
+    "x": -5105.3,
+    "z": -6070.9,
     "elevM": 786.0,
     "y": 14.1
   },
   "turnPylon2": {
     "name": "Purcell Bench TP2",
-    "x": -2200.0,
-    "z": 4100.0
+    "lat": 51.24646,
+    "lon": -117.01925,
+    "x": -7450.0,
+    "z": -1150.0,
+    "elevM": 1630.0,
+    "y": 760.5
   },
   "finishPylon": {
     "name": "Muller Flight Park LZ",
     "lat": 51.24368,
     "lon": -116.91949,
-    "x": 3759.1,
-    "z": 4365.3,
+    "x": -1490.9,
+    "z": -884.7,
     "elevM": 787.0,
     "y": 15.0
   },
-  "attribution": "Elevation: AWS Terrain Tiles · Imagery: Esri World Imagery"
+  "attribution": "Elevation: AWS Terrain Tiles \u00b7 Imagery: Esri World Imagery"
 }
