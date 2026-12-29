@@ -33,12 +33,12 @@
     "y": 174.8
   },
   "finishPylon": {
-    "lat": 49.2225,
-    "lon": -65.809,
-    "x": 1319.0,
-    "z": 4342.8,
-    "elevM": 3.0,
-    "y": 1.8
+    "lat": 49.2258,
+    "lon": -65.7885,
+    "x": 2595.7,
+    "z": 4039.4,
+    "elevM": 340.0,
+    "y": 312.0
   },
   "attribution": "Elevation: AWS Terrain Tiles \u00b7 Imagery: Esri World Imagery"
 }

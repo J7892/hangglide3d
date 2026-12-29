@@ -462,12 +462,18 @@ export class Renderer3D {
     group.position.set(x, groundY, z);
 
     const isReal = Boolean(level.realSite);
-    const height = isReal ? 680 : kind === 'TURN' ? 145 : 105;
+    const height = isReal
+      ? kind === 'FINISH'
+        ? Math.max(140, (level.launchY - groundY) + 95)
+        : 680
+      : kind === 'TURN'
+        ? 145
+        : 105;
     const segments = 6;
     const segH = height / segments;
 
     for (let i = 0; i < segments; i++) {
-      const rScale = isReal ? 3.5 : 1;
+      const rScale = isReal ? (kind === 'FINISH' ? 1.8 : 3.5) : 1;
       const rBot = (5.5 - (i / segments) * 2.5) * rScale;
       const rTop = (5.5 - ((i + 1) / segments) * 2.5) * rScale;
       const segMat = new THREE.MeshStandardMaterial({
@@ -481,16 +487,16 @@ export class Renderer3D {
 
     // Glowing beacon orb on top
     const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(isReal ? 24 : 6.5, 0),
+      new THREE.OctahedronGeometry(isReal ? (kind === 'FINISH' ? 12 : 24) : 6.5, 0),
       new THREE.MeshBasicMaterial({ color: beaconColor })
     );
-    orb.position.y = height + (isReal ? 24 : 7);
+    orb.position.y = height + (isReal ? 18 : 7);
     group.add(orb);
 
     // Translucent vertical light beam for long-range visibility
-    const beamH = isReal ? 1850 : 230;
+    const beamH = isReal ? (kind === 'FINISH' ? Math.max(400, level.cloudY - groundY) : 1850) : 230;
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(isReal ? 11 : 2.2, isReal ? 11 : 2.2, beamH, 8, 1, true),
+      new THREE.CylinderGeometry(isReal ? 9 : 2.2, isReal ? 9 : 2.2, beamH, 8, 1, true),
       new THREE.MeshBasicMaterial({
         color: beaconColor,
         transparent: true,
@@ -504,7 +510,7 @@ export class Renderer3D {
 
     // Floating checkpoint ring around pylon
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(level.pylonRadius * 0.85, isReal ? 5.0 : 1.4, 8, 28),
+      new THREE.TorusGeometry(level.pylonRadius * 0.85, isReal ? 4.2 : 1.4, 8, 28),
       new THREE.MeshBasicMaterial({
         color: beaconColor,
         transparent: true,
@@ -512,7 +518,11 @@ export class Renderer3D {
       })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = isReal ? 540 : Math.max(45, CLIFF_Y - groundY - 10);
+    ring.position.y = isReal
+      ? kind === 'FINISH'
+        ? Math.max(55, level.launchY - groundY + 12)
+        : 540
+      : Math.max(45, CLIFF_Y - groundY - 10);
     group.add(ring);
     this.pylonRings.push({ ring, orb, kind, baseY: ring.position.y });
 
