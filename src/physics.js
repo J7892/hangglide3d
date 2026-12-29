@@ -90,16 +90,25 @@ function updateSetSpeed(racer, ctrlKeys, wing, slowRange, dt) {
   } else if (!ctrlKeys.up && !ctrlKeys.down) {
     racer.speedKeyLock = false;
   }
-  const dir = racer.speedKeyLock ? 0 : (ctrlKeys.down ? 1 : 0) - (ctrlKeys.up ? 1 : 0);
-  if (dir !== racer.speedKeyDir) {
-    racer.speedKeyDir = dir;
-    racer.speedKeyHold = 0;
-  } else if (dir !== 0) {
-    racer.speedKeyHold += dt;
-    if (racer.speedKeyHold > TAP_HOLD_DELAY) {
-      const slowSide = racer.setBoost < 0 || (racer.setBoost === 0 && dir < 0);
-      const rate = slowSide ? (2 * slowRange) / wing.stallTime : SET_SPEED_RATE;
-      racer.setBoost += dir * rate * dt;
+
+  const analogPitch = typeof ctrlKeys.pitchAxis === 'number' ? ctrlKeys.pitchAxis : 0;
+  if (Math.abs(analogPitch) > 0.01) {
+    // Analog stick Set Speed: proportional ramp rate, holds chosen speed when stick centers
+    const slowSide = racer.setBoost < 0 || (racer.setBoost === 0 && analogPitch < 0);
+    const rate = slowSide ? (2 * slowRange) / wing.stallTime : SET_SPEED_RATE;
+    racer.setBoost += analogPitch * rate * dt;
+  } else {
+    const dir = racer.speedKeyLock ? 0 : (ctrlKeys.down ? 1 : 0) - (ctrlKeys.up ? 1 : 0);
+    if (dir !== racer.speedKeyDir) {
+      racer.speedKeyDir = dir;
+      racer.speedKeyHold = 0;
+    } else if (dir !== 0) {
+      racer.speedKeyHold += dt;
+      if (racer.speedKeyHold > TAP_HOLD_DELAY) {
+        const slowSide = racer.setBoost < 0 || (racer.setBoost === 0 && dir < 0);
+        const rate = slowSide ? (2 * slowRange) / wing.stallTime : SET_SPEED_RATE;
+        racer.setBoost += dir * rate * dt;
+      }
     }
   }
 
@@ -166,10 +175,12 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     const wind = getWindAt(level, racer.z, racer.y, elapsedTime);
     const windSpd = Math.hypot(wind.wx, wind.wz);
 
-    // Steering -> smooth bank angle (roll) -> coordinated yaw turn
-    const steerInput = (ctrlKeys.right ? 1 : 0) - (ctrlKeys.left ? 1 : 0);
+    // Steering -> smooth bank angle (roll) -> coordinated yaw turn (supports digital keys + analog stick)
+    const digitalSteer = (ctrlKeys.right ? 1 : 0) - (ctrlKeys.left ? 1 : 0);
+    const analogSteer = typeof ctrlKeys.rollAxis === 'number' ? ctrlKeys.rollAxis : 0;
+    const steerInput = Math.abs(analogSteer) > Math.abs(digitalSteer) ? analogSteer : digitalSteer;
     const targetRoll = steerInput * wing.maxBank;
-    const rollSpeed = steerInput !== 0 ? wing.rollRate : wing.rollRate * 1.45;
+    const rollSpeed = Math.abs(steerInput) > 0.02 ? wing.rollRate : wing.rollRate * 1.45;
     racer.roll += (targetRoll - racer.roll) * Math.min(1, dt * rollSpeed * 2.4);
     // Subtle gust & lee-rotor roll turbulence in stronger winds
     if (windSpd > 7 || racer.activeRidge < -1.2) {
@@ -204,21 +215,36 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       if (setSpeed) {
         setAccel = updateSetSpeed(racer, ctrlKeys, wing, slowRange, dt);
       } else {
+        const analogPitch = typeof ctrlKeys.pitchAxis === 'number' ? ctrlKeys.pitchAxis : 0;
         let targetPitch = 0;
-        if (ctrlKeys.up) targetPitch = -1;
+        if (Math.abs(analogPitch) > 0.01) targetPitch = analogPitch; // -1 (flare) .. +1 (dive)
+        else if (ctrlKeys.up) targetPitch = -1;
         else if (ctrlKeys.down) targetPitch = 1;
+
         const pitchRate = targetPitch === 0 ? 2.8 : 5.5;
         racer.pitch += (targetPitch - racer.pitch) * Math.min(1, dt * pitchRate);
         if (targetPitch === 0 && Math.abs(racer.pitch) < 0.01) racer.pitch = 0;
 
-        if (ctrlKeys.down) {
-          racer.diveBoost = Math.min(
-            wing.maxDiveBoost,
-            racer.diveBoost + (racer.diveBoost < 0 ? 15 : 9.5) * dt
-          );
-        } else if (ctrlKeys.up) {
-          const decel = racer.diveBoost > 0 ? 16 : slowRange / wing.stallTime;
-          racer.diveBoost = Math.max(-slowRange, racer.diveBoost - decel * dt);
+        if (targetPitch > 0.01) {
+          // Proportional target dive speed for analog stick; full dive for digital key
+          const desiredDive = targetPitch * wing.maxDiveBoost;
+          if (racer.diveBoost < desiredDive) {
+            racer.diveBoost = Math.min(
+              desiredDive,
+              racer.diveBoost + (racer.diveBoost < 0 ? 15 : 9.5) * Math.max(0.4, targetPitch) * dt
+            );
+          } else {
+            racer.diveBoost = Math.max(desiredDive, racer.diveBoost - 6.5 * dt);
+          }
+        } else if (targetPitch < -0.01) {
+          const mag = -targetPitch;
+          const desiredSlow = -mag * slowRange;
+          if (racer.diveBoost > desiredSlow) {
+            const decel = racer.diveBoost > 0 ? 16 : (slowRange / wing.stallTime) * Math.max(0.45, mag);
+            racer.diveBoost = Math.max(desiredSlow, racer.diveBoost - decel * dt);
+          } else {
+            racer.diveBoost = Math.min(desiredSlow, racer.diveBoost + (slowRange / 1.9) * dt);
+          }
         } else if (racer.diveBoost > 0) {
           racer.diveBoost = Math.max(0, racer.diveBoost - 6.5 * dt);
         } else if (racer.diveBoost < 0) {

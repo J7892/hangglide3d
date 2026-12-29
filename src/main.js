@@ -27,6 +27,7 @@ import {
 } from './physics.js';
 import { PILOT_SKILLS, createPilot3D, updatePilot3D } from './pilot3d.js';
 import { loadRealSite, getCachedRealSite } from './realsite.js';
+import { gamepadManager } from './gamepad.js';
 import { Renderer3D } from './renderer3d.js';
 import { FlightHud, formatTime } from './hud.js';
 
@@ -94,6 +95,16 @@ let dragStartX = 0;
 let dragStartY = 0;
 let dragYaw = 0;
 let dragPitch = 0;
+let gpState = null;
+
+gamepadManager.onConnect = (name) => {
+  const short = name.split('(')[0].trim().slice(0, 24) || 'CONTROLLER';
+  showBanner(`GAMEPAD CONNECTED: ${short.toUpperCase()}`, 2.6);
+  gamepadManager.pulseRumble(0.25, 0.25, 110);
+};
+gamepadManager.onDisconnect = () => {
+  showBanner('GAMEPAD DISCONNECTED', 2.0);
+};
 
 // Game State
 let state = 'title'; // 'title' | 'playing' | 'paused' | 'turn_handoff' | 'flight_summary' | 'level_clear' | 'game_over' | 'victory'
@@ -1129,9 +1140,16 @@ function updatePlaying(dt) {
   const rr = getRemoteRacer();
 
   // Glance / free-look camera offsets (rotates pilot's head independently of glider frame)
+  const gpLookYaw = gpState ? gpState.lookYaw : 0;
+  const gpLookPitch = gpState ? gpState.lookPitch : 0;
+  const gpGlanceL = gpState?.glanceL || false;
+  const gpGlanceR = gpState?.glanceR || false;
   const targetLookYaw =
-    (keys.glanceL ? 0.85 : 0) + (keys.glanceR ? -0.85 : 0) + (pointerDragging ? dragYaw : 0);
-  const targetLookPitch = pointerDragging ? dragPitch : 0;
+    (keys.glanceL || gpGlanceL ? 0.85 : 0) +
+    (keys.glanceR || gpGlanceR ? -0.85 : 0) +
+    (pointerDragging ? dragYaw : 0) +
+    gpLookYaw;
+  const targetLookPitch = (pointerDragging ? dragPitch : 0) + gpLookPitch;
   renderer3d.lookYawOffset += (targetLookYaw - renderer3d.lookYawOffset) * Math.min(1, dt * 10);
   renderer3d.lookPitchOffset += (targetLookPitch - renderer3d.lookPitchOffset) * Math.min(1, dt * 10);
 
@@ -1151,12 +1169,14 @@ function updatePlaying(dt) {
     },
     onDustDevil: () => {
       sidAudio.playTurn();
+      gamepadManager.pulseRumble(0.7, 0.8, 320);
       showBanner('CAUGHT IN A DUST DEVIL!', 1.8);
     },
     onStaticTick: (charge) => {
       staticBeepTimer -= dt;
       if (staticBeepTimer <= 0) {
         sidAudio.playStaticTick(charge);
+        if (charge > 0.45) gamepadManager.pulseRumble(charge * 0.45, charge * 0.25, 55);
         staticBeepTimer = Math.max(0.08, 0.28 - charge * 0.2);
       }
     },
@@ -1167,21 +1187,26 @@ function updatePlaying(dt) {
         new THREE.Vector3(racer.x, racer.y, racer.z)
       );
       sidAudio.playLightningStrike();
+      gamepadManager.pulseRumble(0.95, 1.0, 420);
       showBanner('STRUCK BY LIGHTNING!', 2.0);
     },
     onRoundPylon: () => {
       sidAudio.playThermalLift(4);
+      gamepadManager.pulseRumble(0.35, 0.2, 130);
       showBanner('ROUNDED TURN PYLON! HEAD HOME!', 2.6);
     },
     onCrossFinish: () => {
       sidAudio.playGoalFanfare();
+      gamepadManager.pulseRumble(0.4, 0.35, 200);
     },
     onCrashImpact: () => {
       sidAudio.playCrash();
+      gamepadManager.pulseRumble(0.75, 0.9, 260);
     },
     onSplash: (x, y, z) => {
       renderer3d.triggerSplash(x, y, z);
       sidAudio.playSplash();
+      gamepadManager.pulseRumble(0.65, 0.7, 280);
       showBanner('SPLASH!', 2.0);
     },
     onLakeAhead: () => {
@@ -1189,12 +1214,21 @@ function updatePlaying(dt) {
     },
   };
 
+  // Map analog stick pitch according to invertedPitch (rawPitchUpDown: -1 = stick up, +1 = stick down)
+  const analogPitch = gpState
+    ? invertedPitch
+      ? -gpState.rawPitchUpDown
+      : gpState.rawPitchUpDown
+    : 0;
   const flightKeys = {
     ...keys,
     up: invertedPitch ? keys.down : keys.up,
     down: invertedPitch ? keys.up : keys.down,
+    rollAxis: gpState ? gpState.rollAxis : 0,
+    pitchAxis: analogPitch,
   };
   const localStatus = updateRacer3D(lr, flightKeys, level, controlMode, elapsedTime, dt, callbacks);
+  if (gpState) gamepadManager.updateFlightHaptics(lr, dt);
 
   // Step Virtual AI Pilot in 1P VS PILOT mode
   if (gameMode === '1p_pilot' && racer2.ai && (racer2.state === 'flying' || racer2.state === 'falling' || racer2.state === 'crashing')) {
@@ -1595,9 +1629,96 @@ window.addEventListener('keydown', unlockTitleAudio, { passive: true });
 const MAX_SUB_DT = 1 / 120;
 let lastTime = performance.now();
 
+function handleGamepadActions(gp) {
+  if (!gp) return;
+  if ((netDialog && netDialog.open) || (guideDialog && guideDialog.open)) return;
+
+  if (state === 'title') {
+    const totalRows = GAME_MODES.length + 9;
+    if (gp.navY !== 0) {
+      sidAudio.ensureContext();
+      menuFocusIdx = (menuFocusIdx + gp.navY + totalRows) % totalRows;
+      if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
+      sidAudio.playTurn();
+      renderOverlay();
+      return;
+    }
+    if (gp.navX !== 0) {
+      sidAudio.ensureContext();
+      const dir = gp.navX;
+      const mLen = GAME_MODES.length;
+      if (menuFocusIdx === mLen) {
+        selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
+        syncDefaultRouteForCourse();
+        previewSelectedCourse();
+      } else if (menuFocusIdx === mLen + 1) {
+        selectedRouteIdx = (selectedRouteIdx + dir + ROUTES.length) % ROUTES.length;
+        previewSelectedCourse();
+      } else if (menuFocusIdx === mLen + 2) {
+        selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
+      } else if (menuFocusIdx === mLen + 3) varioMode = !varioMode;
+      else if (menuFocusIdx === mLen + 4) {
+        selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
+      } else if (menuFocusIdx === mLen + 5) {
+        selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
+      } else if (menuFocusIdx === mLen + 6) endlessMode = !endlessMode;
+      else if (menuFocusIdx === mLen + 7) toggleControlMode();
+      else if (menuFocusIdx === mLen + 8) toggleInvertedPitch();
+      sidAudio.playTurn();
+      renderOverlay();
+      return;
+    }
+    if (gp.confirm || gp.pause) {
+      startNewGame();
+    }
+    return;
+  }
+
+  if (state === 'confirm_menu') {
+    if (gp.confirm) returnToMenu();
+    else if (gp.back || gp.pause) cancelReturnToMenu();
+    return;
+  }
+
+  if (gp.camera) toggleCameraMode();
+  if (gp.speed) cycleSimSpeed();
+  if (gp.trim) {
+    const lr = getLocalRacer();
+    if (controlMode === 'set' && state === 'playing' && lr.state === 'flying') {
+      lr.setBoost = 0;
+      showBanner('TRIM SPEED', 1.0);
+    }
+  }
+  if (gp.back) requestReturnToMenu();
+  if (gp.pause && (state === 'playing' || state === 'paused')) togglePause();
+
+  if (gp.confirm) {
+    if (
+      state === 'game_over' ||
+      state === 'victory' ||
+      (state === 'level_clear' && (gameMode === '2p_turn' || level.singleCourse))
+    ) {
+      startNewGame();
+    } else if (state === 'flight_summary') {
+      continueAfterSummary();
+    } else if (state === 'turn_handoff') {
+      beginPlayer2Turn();
+    } else if (state === 'playing' && gameMode === '1p_pilot' && (glider.state === 'landed' || glider.state === 'crashed')) {
+      resolvePilotRace(true);
+    } else if (state === 'playing' && glider.state === 'ready') {
+      launchRacers();
+    } else if (state === 'paused') {
+      togglePause();
+    }
+  }
+}
+
 function loop(now) {
   const dt = Math.min(0.12, (now - lastTime) / 1000);
   lastTime = now;
+
+  gpState = gamepadManager.poll(dt);
+  handleGamepadActions(gpState);
 
   if (state === 'title') {
     elapsed += dt;
