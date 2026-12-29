@@ -1081,9 +1081,9 @@ function updatePlaying(dt) {
   const lr = getLocalRacer();
   const rr = getRemoteRacer();
 
-  // Glance / free-look camera offsets
+  // Glance / free-look camera offsets (rotates pilot's head independently of glider frame)
   const targetLookYaw =
-    (keys.glanceL ? 0.65 : 0) + (keys.glanceR ? -0.65 : 0) + (pointerDragging ? dragYaw : 0);
+    (keys.glanceL ? 0.85 : 0) + (keys.glanceR ? -0.85 : 0) + (pointerDragging ? dragYaw : 0);
   const targetLookPitch = pointerDragging ? dragPitch : 0;
   renderer3d.lookYawOffset += (targetLookYaw - renderer3d.lookYawOffset) * Math.min(1, dt * 10);
   renderer3d.lookPitchOffset += (targetLookPitch - renderer3d.lookPitchOffset) * Math.min(1, dt * 10);

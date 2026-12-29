@@ -43,9 +43,10 @@ export class Renderer3D {
     this.dynamicGroup = new THREE.Group();
     this.scene.add(this.dynamicGroup);
 
-    // Cockpit rigs attached to camera
+    // Cockpit rigs live in world space aligned to the glider (independent of pilot head look-around)
     this.cockpitHolder = new THREE.Group();
-    this.camera.add(this.cockpitHolder);
+    this.cockpitHolder.rotation.order = 'YXZ';
+    this.scene.add(this.cockpitHolder);
     this.scene.add(this.camera);
 
     this.hangCockpit = createHangGliderCockpit();
@@ -1084,16 +1085,22 @@ export class Renderer3D {
         }
 
         this.camera.position.set(localRacer.x, localRacer.y, localRacer.z);
+        this.cockpitHolder.position.set(localRacer.x, localRacer.y, localRacer.z);
         if (localRacer.state === 'falling') {
           this.camera.rotation.y = localRacer.yaw + localRacer.tumbleRoll * 0.4;
           this.camera.rotation.x = -0.35 + Math.sin(localRacer.tumblePitch) * 0.65;
           this.camera.rotation.z = Math.cos(localRacer.tumbleRoll) * 0.85;
+          this.cockpitHolder.rotation.copy(this.camera.rotation);
         } else {
-          // Subtle look-into-turn yaw lead + optional free-look offset
+          // Glider & control bar stay locked to the aircraft's flight heading & bank
+          this.cockpitHolder.rotation.y = localRacer.yaw;
+          this.cockpitHolder.rotation.x = -this.smoothedPitch * 0.24;
+          this.cockpitHolder.rotation.z = -this.smoothedRoll * 0.7;
+
+          // Pilot head view rotates independently (Q/E glance, mouse-drag, subtle look-into-turn)
           const turnLead = -this.smoothedRoll * 0.16;
           this.camera.rotation.y = localRacer.yaw + turnLead + this.lookYawOffset;
           this.camera.rotation.x = -this.smoothedPitch * 0.24 + this.lookPitchOffset;
-          // Damped horizon roll (70% of wing bank) keeps horizon intuitive & comfortable
           this.camera.rotation.z = -this.smoothedRoll * 0.7;
         }
       } else {
