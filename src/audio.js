@@ -178,6 +178,12 @@ class FlightAudio {
     this.playTone(320, 0.08, 'square', 0.09, 0.07, 180);
   }
 
+  playSplash() {
+    // Water splashdown
+    this.playNoise(0.45, 780, 0.35, 0, 'bandpass');
+    this.playTone(210, 0.18, 'sine', 0.18, 0, 75);
+  }
+
   playGoalFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {

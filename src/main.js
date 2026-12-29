@@ -5,6 +5,7 @@ import { netManager } from './net.js';
 import {
   CLIFF_Y,
   CLIFF_Z,
+  COURSES,
   DIFFICULTIES,
   LEVELS,
   VALLEY_HALF_W,
@@ -12,6 +13,7 @@ import {
   clearOfSinkZone,
   createThermalAt,
   getWindAt,
+  isOverWater,
   sampleTerrainHeight,
   seedHazardsAndThermals,
 } from './world.js';
@@ -21,6 +23,7 @@ import {
   getWingSpecs,
   updateRacer3D,
 } from './physics.js';
+import { PILOT_SKILLS, createPilot3D, updatePilot3D } from './pilot3d.js';
 import { Renderer3D } from './renderer3d.js';
 import { FlightHud, formatTime } from './hud.js';
 
@@ -37,6 +40,7 @@ const btnWing = document.getElementById('btn-wing');
 const btnCam = document.getElementById('btn-cam');
 const btnUnits = document.getElementById('btn-units');
 const btnGfx = document.getElementById('btn-gfx');
+const btnFull = document.getElementById('btn-full');
 const btnSound = document.getElementById('btn-sound');
 const btnGuide = document.getElementById('btn-guide');
 const srStatus = document.getElementById('sr-status');
@@ -66,6 +70,7 @@ const INVERTED_KEY = 'hangglider3d_inverted';
 
 const GAME_MODES = [
   { id: '1p_time', label: '1P ELAPSED TIME' },
+  { id: '1p_pilot', label: '1P VS PILOT' },
   { id: 'net_2p', label: 'NETWORK 2P RACE' },
   { id: '2p_turn', label: '2P TURN MATCH-UP' },
 ];
@@ -93,6 +98,8 @@ let selectedModeIdx = 0;
 let menuFocusIdx = 0;
 let gameMode = GAME_MODES[0].id;
 let selectedDiffIdx = 1;
+let selectedCourseIdx = 0;
+let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
 let varioMode = false;
 let endlessMode = false;
 let wingType = localStorage.getItem(WING_KEY) === 'para' ? 'para' : 'hang';
@@ -136,6 +143,14 @@ function getDifficulty() {
   return DIFFICULTIES[selectedDiffIdx % DIFFICULTIES.length];
 }
 
+function getCourse() {
+  return COURSES[selectedCourseIdx % COURSES.length];
+}
+
+function getPilotSkill() {
+  return PILOT_SKILLS[selectedPilotIdx % PILOT_SKILLS.length];
+}
+
 function getLocalRacer() {
   return gameMode === 'net_2p' && netManager.role === 'guest' ? racer2 : glider;
 }
@@ -166,10 +181,38 @@ function syncToolbar() {
   btnGfx.setAttribute('aria-pressed', String(retroMode));
   btnGfx.textContent = retroMode ? 'GFX: RETRO' : 'GFX: MODERN';
 
+  if (btnFull) {
+    const isFull = Boolean(document.fullscreenElement);
+    btnFull.setAttribute('aria-pressed', String(isFull));
+    btnFull.textContent = isFull ? 'EXIT FULL' : 'FULL SCREEN';
+  }
+
   btnSound.setAttribute('aria-pressed', String(sidAudio.muted));
   btnSound.textContent = sidAudio.muted ? 'SOUND: OFF' : 'SOUND: ON';
 }
 syncToolbar();
+
+async function toggleFullScreen() {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch {
+    // Fullscreen may be blocked by browser policy
+  }
+  syncToolbar();
+  renderer3d.resize();
+  hud.resize();
+  glCanvas.focus();
+}
+
+document.addEventListener('fullscreenchange', () => {
+  syncToolbar();
+  renderer3d.resize();
+  hud.resize();
+});
 
 function toggleWingType() {
   wingType = wingType === 'para' ? 'hang' : 'para';
@@ -287,6 +330,25 @@ function renderOverlay() {
         },
       })),
       {
+        label: 'COURSE',
+        val: getCourse().label,
+        action: () => {
+          selectedCourseIdx = (selectedCourseIdx + 1) % COURSES.length;
+          sidAudio.playTurn();
+          previewSelectedCourse();
+          renderOverlay();
+        },
+      },
+      {
+        label: 'PILOT',
+        val: getPilotSkill().label,
+        action: () => {
+          selectedPilotIdx = (selectedPilotIdx + 1) % PILOT_SKILLS.length;
+          sidAudio.playTurn();
+          renderOverlay();
+        },
+      },
+      {
         label: 'VARIO MODE',
         val: varioMode ? 'ON (AUDIO ONLY)' : 'OFF',
         action: () => {
@@ -381,24 +443,33 @@ function renderOverlay() {
       addCta(`RELAUNCH (${lives} ${lives === 1 ? 'GLIDER' : 'GLIDERS'} LEFT)`, continueAfterSummary);
     }
   } else if (state === 'level_clear') {
-    if (gameMode === 'net_2p') {
+    if (gameMode === 'net_2p' || gameMode === '1p_pilot') {
       overlayTitle.textContent = matchWinnerText;
       addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'good');
-      addStat('LOADING NEXT COURSE...', 'accent');
+      if (summaryReason) addStat(summaryReason, 'accent');
+      if (getCourse().def?.singleCourse) {
+        addCta('FLY AGAIN (SPACE)', startNewGame);
+      } else {
+        addStat('LOADING NEXT COURSE...', 'accent');
+      }
     } else if (gameMode === '2p_turn') {
       overlayTitle.textContent = matchWinnerText;
       addStat(`P1 TIME: ${formatTime(p1TurnTime)}`, 'accent');
       addStat(`P2 TIME: ${formatTime(p2TurnTime)}`, 'good');
       addCta('PLAY AGAIN (SPACE)', startNewGame);
     } else {
-      overlayTitle.textContent = `COURSE ${level.id} CLEAR!`;
+      overlayTitle.textContent = level.singleCourse ? `${level.name} COMPLETE!` : `COURSE ${level.id} CLEAR!`;
       addStat(`ELAPSED TIME: ${formatTime(glider.finishTime ?? elapsedTime)}`, 'good');
       addStat(summaryReason || 'SAFE LANDING!');
-      const nextMsg =
-        !endlessMode && levelIndex + 1 >= LEVELS.length
-          ? 'FINISHING 3-RACE SERIES...'
-          : `PREPARING COURSE ${level.id + 1}...`;
-      addStat(nextMsg, 'accent');
+      if (level.singleCourse) {
+        addCta('FLY AGAIN (SPACE)', startNewGame);
+      } else {
+        const nextMsg =
+          !endlessMode && levelIndex + 1 >= LEVELS.length
+            ? 'FINISHING 3-RACE SERIES...'
+            : `PREPARING COURSE ${level.id + 1}...`;
+        addStat(nextMsg, 'accent');
+      }
     }
   } else if (state === 'victory') {
     overlayTitle.textContent = 'CHAMPION!';
@@ -429,10 +500,13 @@ function addCta(label, onClick) {
 }
 
 function resetRacers() {
-  Object.assign(glider, createRacer3D(gameMode === 'net_2p' ? -6 : 0));
-  Object.assign(racer2, createRacer3D(6));
+  const cliffY = level.cliffY ?? CLIFF_Y;
+  const dual = gameMode === 'net_2p' || gameMode === '1p_pilot';
+  Object.assign(glider, createRacer3D(dual ? -8 : 0, cliffY));
+  Object.assign(racer2, createRacer3D(8, cliffY));
   glider.wing = wingType;
   racer2.wing = wingType;
+  racer2.ai = gameMode === '1p_pilot' ? createPilot3D(selectedPilotIdx) : null;
   raceWinner = 0;
   varioBeepTimer = 0;
   staticBeepTimer = 0;
@@ -443,8 +517,14 @@ function resetRacers() {
   keys.left = keys.right = keys.up = keys.down = keys.glanceL = keys.glanceR = false;
 }
 
+function previewSelectedCourse() {
+  level = buildLevel(0, getDifficulty(), getCourse());
+  seedHazardsAndThermals(level, 0, getDifficulty());
+  renderer3d.buildWorld(level);
+}
+
 function loadLevelAndRebuild() {
-  level = buildLevel(levelIndex, getDifficulty());
+  level = buildLevel(levelIndex, getDifficulty(), getCourse());
   seedHazardsAndThermals(level, levelIndex, getDifficulty());
   renderer3d.buildWorld(level);
   thermalSpawnTimer = 2.5;
@@ -549,35 +629,35 @@ function launchRacers() {
   if (state !== 'playing' || glider.state !== 'ready') return;
   if (gameMode === 'net_2p' && netManager.role === 'guest') return;
 
+  const cliffY = level.cliffY ?? CLIFF_Y;
   glider.wing = wingType;
   const wSpec = getWingSpecs(glider);
   const wind = getWindAt(level, CLIFF_Z);
 
   glider.state = 'flying';
   glider.z = CLIFF_Z - 4;
-  glider.y = CLIFF_Y + 5;
+  glider.y = cliffY + 5;
   glider.vx = wind.wx;
   glider.vz = -(wSpec.trimSpeed - 1) + wind.wz;
   glider.vy = 2.0;
 
-  if (gameMode === 'net_2p') {
+  if (gameMode === 'net_2p' || gameMode === '1p_pilot') {
+    racer2.wing = wingType;
     racer2.state = 'flying';
     racer2.z = CLIFF_Z - 4;
-    racer2.y = CLIFF_Y + 5;
+    racer2.y = cliffY + 5;
     racer2.vx = wind.wx;
     racer2.vz = -(wSpec.trimSpeed - 1) + wind.wz;
     racer2.vy = 2.0;
-    if (netManager.role === 'host') {
+    if (gameMode === 'net_2p' && netManager.role === 'host') {
       netManager.send({ t: 'launch' });
     }
   }
 
   sidAudio.playTurn();
-  showBanner(
-    gameMode === '2p_turn' ? `PLAYER ${turnPlayer}: FLY TO TURN PYLON!` : 'RACE TO THE TURN PYLON!',
-    2.4
-  );
-  announce('Launched into the desert valley!');
+  const objective = level.oneWay ? 'RACE TO GOAL!' : 'RACE TO THE TURN PYLON!';
+  showBanner(gameMode === '2p_turn' ? `PLAYER ${turnPlayer}: ${objective}` : objective, 2.4);
+  announce('Launched!');
 }
 
 function beginPlayer2Turn() {
@@ -652,8 +732,10 @@ function updateClouds(dt) {
       c.speedZ = Math.abs(c.speedZ);
     }
 
-    if (c.isStorm && c.darkness < 1) {
+    if (c.isStorm && !isOverWater(level, c.z, 50) && c.darkness < 1) {
       c.darkness = Math.min(1, c.darkness + c.cycleSpeed * 0.4 * dt);
+    } else if (isOverWater(level, c.z, 20)) {
+      c.maturity = Math.max(0.2, (c.maturity ?? 0.5) - dt * 0.25);
     } else if (!c.isStorm) {
       const baseMat = c.inStreet ? 0.85 : 0.62;
       const amp = c.inStreet ? 0.15 : 0.35;
@@ -679,8 +761,10 @@ function playSpatialWhoosh(tx, tz) {
 
 function updateThermalsAndHazards(dt) {
   const diff = getDifficulty();
-  thermalSpawnTimer -= dt;
-  if (thermalSpawnTimer <= 0 && level.thermals.length < diff.maxThermals) {
+  const maxTh = diff.maxThermals + (level.extraThermals || 0);
+  const rate = level.thermalRate || 1;
+  thermalSpawnTimer -= dt * rate;
+  if (thermalSpawnTimer <= 0 && level.thermals.length < maxTh) {
     const usableMinZ = level.pylonZ + 70;
     const usableMaxZ = -110;
     let spawnX = null;
@@ -693,6 +777,7 @@ function updateThermalsAndHazards(dt) {
         (c) =>
           c.z <= usableMaxZ &&
           c.z >= usableMinZ &&
+          !isOverWater(level, c.z, 45) &&
           (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
           !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 85)
       );
@@ -735,6 +820,7 @@ function updateThermalsAndHazards(dt) {
       th.reveal = Math.min(1, th.reveal + dt * 1.4);
       th.x += level.windX * 0.55 * dt;
       th.z += level.windZ * 0.55 * dt;
+      if (isOverWater(level, th.z, 0)) th.life = Math.min(th.life, 1.0);
       th.bottomY = sampleTerrainHeight(th.x, th.z, level);
       th.life -= dt;
       if (th.life <= 0) level.thermals.splice(i, 1);
@@ -751,9 +837,60 @@ function updateThermalsAndHazards(dt) {
   }
 }
 
+function resolvePilotRace(skipWaiting = false) {
+  const p1Done = glider.state === 'crashed' || glider.state === 'landed';
+  const aiDone = racer2.state === 'crashed' || racer2.state === 'landed';
+  if (!raceWinner) {
+    if (glider.finished) {
+      raceWinner = 1;
+      matchWinnerText = 'YOU WIN!';
+      showBanner('YOU FINISHED FIRST! LAND SAFELY', 3.2);
+    } else if (racer2.finished) {
+      raceWinner = 2;
+      matchWinnerText = `${getPilotSkill().label} PILOT WINS!`;
+      showBanner(`${getPilotSkill().label} PILOT CROSSED FIRST!`, 3.2);
+    }
+  }
+
+  if (raceWinner && ((raceWinner === 1 && p1Done) || (raceWinner === 2 && (aiDone || skipWaiting)))) {
+    summaryReason =
+      raceWinner === 1
+        ? `BEAT ${getPilotSkill().label} PILOT!`
+        : `${getPilotSkill().label} PILOT FINISHED IN ${formatTime(racer2.finishTime)}`;
+    state = 'level_clear';
+    stateTimer = 0;
+    renderOverlay();
+    return true;
+  }
+
+  if (p1Done && (aiDone || skipWaiting) && !raceWinner) {
+    const p1Dist = Math.round(glider.maxReachDist);
+    const aiDist = Math.round(racer2.maxReachDist);
+    if (p1Dist > aiDist) matchWinnerText = 'YOU WIN BY DISTANCE!';
+    else if (aiDist > p1Dist) matchWinnerText = `${getPilotSkill().label} PILOT WINS!`;
+    else matchWinnerText = 'TIE DISTANCE!';
+    summaryReason = `YOU: ${p1Dist}M · ${getPilotSkill().label} PILOT: ${aiDist}M`;
+    state = 'level_clear';
+    stateTimer = 0;
+    renderOverlay();
+    return true;
+  }
+
+  if (p1Done && !aiDone && !skipWaiting) {
+    showBanner(`${glider.splashed ? 'SPLASH!' : glider.state.toUpperCase()} — SPACE TO SKIP TO RESULT`, 2.5);
+  }
+  return false;
+}
+
 function handleFlightOutcomes(localStatus) {
   const lr = getLocalRacer();
   const rr = getRemoteRacer();
+
+  if (gameMode === '1p_pilot') {
+    if (localStatus === 'landed') sidAudio.playTurn();
+    resolvePilotRace(false);
+    return;
+  }
 
   if (gameMode === 'net_2p') {
     if (!raceWinner) {
@@ -830,7 +967,7 @@ function handleFlightOutcomes(localStatus) {
 
   // 1P Elapsed Time
   if (localStatus === 'crossed_finish') {
-    showBanner('FINISH! LAND ON DESERT OR CLIFF', 4.0);
+    showBanner(level.oneWay ? 'GOAL! LAND IN THE FIELD' : 'FINISH! LAND ON DESERT OR CLIFF', 4.0);
     return;
   }
   if (localStatus === 'crashed' || localStatus === 'landed') {
@@ -843,7 +980,7 @@ function handleFlightOutcomes(localStatus) {
       renderOverlay();
     } else {
       if (localStatus === 'crashed') {
-        summaryTitle = 'CRASHED!';
+        summaryTitle = lr.splashed ? 'SPLASH!' : 'CRASHED!';
         summaryTone = 'warn';
       } else {
         sidAudio.playTurn();
@@ -922,6 +1059,14 @@ function updatePlaying(dt) {
     onCrashImpact: () => {
       sidAudio.playCrash();
     },
+    onSplash: (x, y, z) => {
+      renderer3d.triggerSplash(x, y, z);
+      sidAudio.playSplash();
+      showBanner('SPLASH!', 2.0);
+    },
+    onLakeAhead: () => {
+      showBanner('LAKE AHEAD — GAIN HEIGHT!', 3.2);
+    },
   };
 
   const flightKeys = {
@@ -930,6 +1075,17 @@ function updatePlaying(dt) {
     down: invertedPitch ? keys.up : keys.down,
   };
   const localStatus = updateRacer3D(lr, flightKeys, level, controlMode, elapsedTime, dt, callbacks);
+
+  // Step Virtual AI Pilot in 1P VS PILOT mode
+  if (gameMode === '1p_pilot' && racer2.ai && (racer2.state === 'flying' || racer2.state === 'falling' || racer2.state === 'crashing')) {
+    const aiKeys =
+      racer2.state === 'flying'
+        ? updatePilot3D(racer2, level, getWingSpecs(racer2), varioMode, dt)
+        : { left: false, right: false, up: false, down: false };
+    updateRacer3D(racer2, aiKeys, level, 'classic', elapsedTime, dt, {
+      onSplash: (x, y, z) => renderer3d.triggerSplash(x, y, z),
+    });
+  }
 
   // Continuous wind rush sound while flying
   if (lr.state === 'flying') {
@@ -1110,7 +1266,7 @@ window.addEventListener('keydown', (e) => {
   sidAudio.ensureContext();
 
   if (state === 'title') {
-    const totalRows = GAME_MODES.length + 5;
+    const totalRows = GAME_MODES.length + 7;
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
       menuFocusIdx = (menuFocusIdx - 1 + totalRows) % totalRows;
       if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
@@ -1127,12 +1283,18 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const dir = e.key === 'ArrowRight' ? 1 : -1;
-      if (menuFocusIdx === GAME_MODES.length) varioMode = !varioMode;
-      else if (menuFocusIdx === GAME_MODES.length + 1) {
+      const mLen = GAME_MODES.length;
+      if (menuFocusIdx === mLen) {
+        selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
+        previewSelectedCourse();
+      } else if (menuFocusIdx === mLen + 1) {
+        selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
+      } else if (menuFocusIdx === mLen + 2) varioMode = !varioMode;
+      else if (menuFocusIdx === mLen + 3) {
         selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
-      } else if (menuFocusIdx === GAME_MODES.length + 2) endlessMode = !endlessMode;
-      else if (menuFocusIdx === GAME_MODES.length + 3) toggleControlMode();
-      else if (menuFocusIdx === GAME_MODES.length + 4) toggleInvertedPitch();
+      } else if (menuFocusIdx === mLen + 4) endlessMode = !endlessMode;
+      else if (menuFocusIdx === mLen + 5) toggleControlMode();
+      else if (menuFocusIdx === mLen + 6) toggleInvertedPitch();
       sidAudio.playTurn();
       renderOverlay();
       return;
@@ -1155,6 +1317,7 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'q') keys.glanceL = true;
   else if (k === 'e') keys.glanceR = true;
   else if (k === 'v') toggleCameraMode();
+  else if (k === 'f') toggleFullScreen();
   else if (k === 'g') toggleGraphicsStyle();
   else if (k === 'm') toggleMute();
   else if (k === 't') {
@@ -1165,12 +1328,18 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape' && state !== 'title') {
     returnToMenu();
   } else if (e.key === ' ' || e.key === 'Enter') {
-    if (state === 'game_over' || state === 'victory' || (state === 'level_clear' && gameMode === '2p_turn')) {
+    if (
+      state === 'game_over' ||
+      state === 'victory' ||
+      (state === 'level_clear' && (gameMode === '2p_turn' || level.singleCourse))
+    ) {
       startNewGame();
     } else if (state === 'flight_summary') {
       continueAfterSummary();
     } else if (state === 'turn_handoff') {
       beginPlayer2Turn();
+    } else if (state === 'playing' && gameMode === '1p_pilot' && (glider.state === 'landed' || glider.state === 'crashed')) {
+      resolvePilotRace(true);
     } else if (state === 'playing' && glider.state === 'ready') {
       launchRacers();
     } else if (e.key === ' ' && (state === 'playing' || state === 'paused')) {
@@ -1225,6 +1394,7 @@ btnWing.addEventListener('click', toggleWingType);
 btnCam.addEventListener('click', toggleCameraMode);
 btnUnits.addEventListener('click', toggleSpeedUnits);
 btnGfx.addEventListener('click', toggleGraphicsStyle);
+if (btnFull) btnFull.addEventListener('click', toggleFullScreen);
 btnSound.addEventListener('click', toggleMute);
 btnGuide.addEventListener('click', () => {
   if (guideDialog && !guideDialog.open) guideDialog.showModal();
@@ -1296,7 +1466,7 @@ function loop(now) {
       updatePlaying(subDt);
       if (state !== 'playing') break;
     }
-  } else if (state === 'level_clear' && gameMode !== '2p_turn') {
+  } else if (state === 'level_clear' && gameMode !== '2p_turn' && !level.singleCourse) {
     elapsed += dt;
     if (!(gameMode === 'net_2p' && netManager.role === 'guest')) {
       stateTimer += dt;
@@ -1308,13 +1478,14 @@ function loop(now) {
 
   const localRacer = getLocalRacer();
   const remoteRacer = getRemoteRacer();
+  const showOpp = gameMode === 'net_2p' || gameMode === '1p_pilot';
 
   renderer3d.updateAndRender(level, localRacer, remoteRacer, {
     elapsed,
     dt,
     state,
     varioMode,
-    showRemote: gameMode === 'net_2p',
+    showRemote: showOpp,
   });
 
   hud.render({
@@ -1322,11 +1493,12 @@ function loop(now) {
     level,
     racer: localRacer,
     remoteRacer,
-    showRemote: gameMode === 'net_2p',
+    showRemote: showOpp,
     elapsedTime,
     lives,
     gameMode,
     turnPlayer,
+    pilotSkillLabel: getPilotSkill().label,
     varioMode,
     controlMode,
     invertedPitch,

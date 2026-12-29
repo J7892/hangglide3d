@@ -68,16 +68,17 @@ export class Renderer3D {
     this.sunLight.position.set(320, 480, -400);
     this.scene.add(this.sunLight);
 
-    // Sky dome + sun disc
+    // Sky dome + sun disc (follows camera so long 10km courses never clip sky)
     this.skyMat = this.createSkyMaterial();
-    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4600, 24, 16), this.skyMat);
-    this.scene.add(skyMesh);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4600, 24, 16), this.skyMat);
+    this.scene.add(this.skyMesh);
 
     this.sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(110, 24),
+      new THREE.CircleGeometry(140, 24),
       new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false })
     );
     this.scene.add(this.sunDisc);
+    this.sunUnitDir = new THREE.Vector3(0.3, 0.45, -0.84).normalize();
 
     // Dynamic visual registries
     this.cloudMeshes = new Map();
@@ -90,6 +91,7 @@ export class Renderer3D {
     this.pylonRings = [];
     this.lightningMesh = null;
     this.impactPuffMeshes = [];
+    this.splashRings = [];
 
     this.resize();
   }
@@ -180,51 +182,60 @@ export class Renderer3D {
     this.windSocks = [];
     this.pylonRings = [];
     this.impactPuffMeshes = [];
+    this.splashRings = [];
 
     // Update sky, lighting & fog for course palette
     this.skyMat.uniforms.topColor.value.setHex(level.skyTop);
     this.skyMat.uniforms.horizonColor.value.setHex(level.skyHorizon);
     this.skyMat.uniforms.bottomColor.value.setHex(level.groundColor);
-    this.scene.fog = new THREE.FogExp2(level.fogColor, 0.00058);
+    this.scene.fog = new THREE.FogExp2(level.fogColor, 0.00046);
     this.hemiLight.color.setHex(level.skyHorizon);
     this.hemiLight.groundColor.setHex(level.groundColor);
     this.sunLight.color.setHex(level.sunColor);
 
-    const sunDir = new THREE.Vector3(380, 420, -level.length * 0.7);
-    this.sunLight.position.copy(sunDir);
-    this.sunDisc.position.copy(sunDir.clone().normalize().multiplyScalar(3800));
-    this.sunDisc.lookAt(0, 0, 0);
+    this.sunUnitDir = new THREE.Vector3(0.32, 0.44, -0.84).normalize();
+    this.sunLight.position.copy(this.sunUnitDir).multiplyScalar(800);
 
-    // 1. Procedural 3D Desert Valley Terrain Mesh
+    // 1. Procedural 3D Terrain Mesh
     this.buildTerrainMesh(level);
 
-    // 2. Launch Cliff Pad & Windsock
+    // 2. Lakes & Shoreline Towns (valley / alpine courses)
+    this.buildLakes(level);
+    this.buildTowns(level);
+
+    // 3. Launch Cliff Pad & Windsocks
     this.buildLaunchPad(level);
 
-    // 3. Turn Pylon (far outbound) & Start/Finish Pylon (near cliff)
-    this.buildPylon(level.pylonX, level.pylonZ, level, 0xe04838, 0x67b6bd, 'TURN');
-    this.buildPylon(level.finishX, level.finishZ, level, 0x55a049, 0xbfce72, 'FINISH');
+    // 4. Goal Gate (oneWay) OR Turn Pylon + Start/Finish Pylon (out-and-back)
+    if (level.oneWay) {
+      this.buildPylon(level.pylonX - 38, level.pylonZ, level, 0x55a049, 0xbfce72, 'GOAL');
+      this.buildPylon(level.pylonX + 38, level.pylonZ, level, 0x55a049, 0xbfce72, 'GOAL');
+    } else {
+      this.buildPylon(level.pylonX, level.pylonZ, level, 0xe04838, 0x67b6bd, 'TURN');
+      this.buildPylon(level.finishX, level.finishZ, level, 0x55a049, 0xbfce72, 'FINISH');
+    }
 
-    // 4. Static Sink Zones
+    // 5. Static Sink Zones
     this.buildSinkZones(level);
 
-    // 5. Dust Devils
+    // 6. Dust Devils
     this.buildDustDevils(level);
 
-    // 6. Clouds
+    // 7. Clouds
     this.buildClouds(level);
 
-    // 7. Windward Ridge Lift Wisps around mountains
+    // 8. Windward Ridge Lift Wisps around mountains
     this.buildRidgeWisps(level);
   }
 
   buildTerrainMesh(level) {
+    const cliffY = level.cliffY ?? CLIFF_Y;
     const width = WORLD_HALF_W * 2;
     const zMin = -(level.length + 460);
     const zMax = 240;
     const depth = zMax - zMin;
     const segX = 110;
-    const segZ = 210;
+    const segZ = Math.min(360, Math.max(180, Math.round(depth / 34)));
 
     const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
     geo.rotateX(-Math.PI / 2);
@@ -236,7 +247,7 @@ export class Renderer3D {
     const cDune = new THREE.Color(level.duneColor);
     const cRock = new THREE.Color(level.rockColor);
     const cPeak = new THREE.Color(level.peakColor);
-    const cCliffTop = new THREE.Color(0xcfa06e);
+    const cCliffTop = new THREE.Color(level.cliffTopColor ?? 0xcfa06e);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -245,8 +256,8 @@ export class Renderer3D {
       const vy = sampleTerrainHeight(vx, vz, level);
       pos.setXYZ(i, vx, vy, vz);
 
-      // Color by elevation & zone
-      if (vz >= -4 && vy > CLIFF_Y - 4) {
+      // Color by elevation & biome
+      if (vz >= -4 && vy > cliffY - 4) {
         tmp.copy(cCliffTop);
       } else if (vy < 5.5) {
         const blend = Math.max(0, Math.min(1, vy / 5.5));
@@ -255,11 +266,10 @@ export class Renderer3D {
         const blend = (vy - 5.5) / 49.5;
         tmp.copy(cDune).lerp(cRock, blend);
       } else {
-        const blend = Math.min(1, (vy - 55) / 70);
+        const blend = Math.min(1, (vy - 55) / (level.theme === 'alpine' ? 50 : 70));
         tmp.copy(cRock).lerp(cPeak, blend);
       }
 
-      // Subtle checker/sand variation
       const grit = (Math.sin(vx * 0.08) * Math.cos(vz * 0.08)) * 0.035;
       colors[i * 3] = Math.max(0, Math.min(1, tmp.r + grit));
       colors[i * 3 + 1] = Math.max(0, Math.min(1, tmp.g + grit));
@@ -280,24 +290,98 @@ export class Renderer3D {
     this.worldGroup.add(mesh);
   }
 
+  buildLakes(level) {
+    if (!level.lakes || level.lakes.length === 0) return;
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: level.theme === 'alpine' ? 0x1e6b8c : 0x227896,
+      roughness: 0.16,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const shoreMat = new THREE.MeshStandardMaterial({
+      color: 0xd4c29a,
+      roughness: 0.95,
+    });
+
+    for (const lake of level.lakes) {
+      const len = lake.d1 - lake.d0;
+      const centerZ = -(lake.d0 + lake.d1) * 0.5;
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(820, len + 24), waterMat);
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(0, 1.6, centerZ);
+      this.worldGroup.add(water);
+
+      // Subtle sandy/pebble shoreline strips on near & far banks
+      for (const zShore of [-lake.d0 + 8, -lake.d1 - 8]) {
+        const shore = new THREE.Mesh(new THREE.PlaneGeometry(760, 22), shoreMat);
+        shore.rotation.x = -Math.PI / 2;
+        shore.position.set(0, 1.0, zShore);
+        this.worldGroup.add(shore);
+      }
+    }
+  }
+
+  buildTowns(level) {
+    if (!level.towns || level.towns.length === 0) return;
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xeae2d2, roughness: 0.85 });
+    const roofMatA = new THREE.MeshStandardMaterial({ color: 0xa84332, roughness: 0.8 });
+    const roofMatB = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.8 });
+
+    for (const town of level.towns) {
+      const centerZ = -(town.d0 + town.d1) * 0.5;
+      const spanZ = town.d1 - town.d0;
+      for (let i = 0; i < 18; i++) {
+        const angle = (i * 2.399) % (Math.PI * 2);
+        const rad = 25 + (i % 5) * 32;
+        const hx = Math.cos(angle) * rad + (i % 2 === 0 ? -90 : 90);
+        const hz = centerZ + ((i / 18) - 0.5) * spanZ * 0.85;
+        const gy = sampleTerrainHeight(hx, hz, level);
+        if (gy > 10) continue;
+
+        const w = 10 + (i % 3) * 4;
+        const h = 8 + (i % 4) * 3;
+        const d = 10 + ((i + 1) % 3) * 4;
+        const house = new THREE.Group();
+        house.position.set(hx, gy, hz);
+        house.rotation.y = (i * 0.7) % Math.PI;
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        body.position.y = h * 0.5;
+        house.add(body);
+
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(Math.max(w, d) * 0.76, h * 0.65, 4),
+          i % 2 === 0 ? roofMatA : roofMatB
+        );
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = h + h * 0.32;
+        house.add(roof);
+
+        this.worldGroup.add(house);
+      }
+    }
+  }
+
   buildLaunchPad(level) {
+    const cliffY = level.cliffY ?? CLIFF_Y;
     // Runway / launch ramp markers on cliff edge
     const padMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.9 });
     const pad = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 26), padMat);
-    pad.position.set(0, CLIFF_Y + 0.15, CLIFF_Z + 12);
+    pad.position.set(0, cliffY + 0.15, CLIFF_Z + 12);
     this.worldGroup.add(pad);
 
     // White edge chevron lines
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea });
     for (const sx of [-9, 9]) {
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 24), stripeMat);
-      stripe.position.set(sx, CLIFF_Y + 0.2, CLIFF_Z + 12);
+      stripe.position.set(sx, cliffY + 0.2, CLIFF_Z + 12);
       this.worldGroup.add(stripe);
     }
 
-    // Wind sock at cliff edge
-    this.addWindSock(16, CLIFF_Y, CLIFF_Z + 2);
-    this.addWindSock(-16, CLIFF_Y, CLIFF_Z + 2);
+    // Wind socks at cliff edge
+    this.addWindSock(16, cliffY, CLIFF_Z + 2);
+    this.addWindSock(-16, cliffY, CLIFF_Z + 2);
   }
 
   addWindSock(x, groundY, z) {
@@ -625,6 +709,25 @@ export class Renderer3D {
     this.dynamicGroup.add(this.lightningMesh);
   }
 
+  triggerSplash(x, y, z) {
+    for (let i = 0; i < 3; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(2 + i * 1.5, 3.6 + i * 1.5, 24),
+        new THREE.MeshBasicMaterial({
+          color: 0xdff8ff,
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x, y + 0.25, z);
+      this.dynamicGroup.add(ring);
+      this.splashRings.push({ mesh: ring, life: 1.1 + i * 0.2, maxLife: 1.3, rate: 10 + i * 4 });
+    }
+  }
+
   spawnImpactPuffs(x, y, z) {
     for (let i = 0; i < 12; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -842,16 +945,31 @@ export class Renderer3D {
       }
     }
 
+    // 8b. Water splash rings
+    for (let i = this.splashRings.length - 1; i >= 0; i--) {
+      const sr = this.splashRings[i];
+      sr.mesh.scale.addScalar(dt * sr.rate * 0.35);
+      sr.life -= dt;
+      sr.mesh.material.opacity = Math.max(0, (sr.life / sr.maxLife) * 0.85);
+      if (sr.life <= 0) {
+        this.dynamicGroup.remove(sr.mesh);
+        sr.mesh.geometry.dispose();
+        sr.mesh.material.dispose();
+        this.splashRings.splice(i, 1);
+      }
+    }
+
     // 9. Camera & Cockpit positioning
     if (state === 'title') {
-      // Sweeping scenic flyover of the desert valley & launch cliff on title screen
+      const cliffY = level.cliffY ?? CLIFF_Y;
+      // Sweeping scenic flyover of the valley & launch cliff on title screen
       this.cockpitHolder.visible = false;
       if (this.playerThirdWing) this.playerThirdWing.visible = false;
-      const orbitZ = -260 - ((elapsed * 32) % Math.max(400, level.length - 420));
+      const orbitZ = -260 - ((elapsed * 32) % Math.max(400, Math.min(2000, level.length - 420)));
       const orbitX = Math.sin(elapsed * 0.18) * 140;
-      const orbitY = CLIFF_Y + 25 + Math.sin(elapsed * 0.3) * 14;
+      const orbitY = cliffY + 25 + Math.sin(elapsed * 0.3) * 14;
       this.camera.position.set(orbitX, orbitY, orbitZ);
-      this.camera.lookAt(0, CLIFF_Y * 0.45, orbitZ - 260);
+      this.camera.lookAt(0, cliffY * 0.45, orbitZ - 260);
     } else {
       const wingType = localRacer.wing === 'para' ? 'para' : 'hang';
       const isFpv = this.cameraMode === 'fpv';
@@ -945,8 +1063,15 @@ export class Renderer3D {
       }
     }
 
-    // 10. Sync remote 2P opponent glider if active
+    // 10. Sync remote/AI opponent glider if active
     this.syncRemoteWing(remoteRacer, Boolean(showRemote && state !== 'title'));
+
+    // Keep sky dome & sun centered on camera for arbitrarily long courses
+    this.skyMesh.position.copy(this.camera.position);
+    this.sunDisc.position
+      .copy(this.camera.position)
+      .addScaledVector(this.sunUnitDir, 3800);
+    this.sunDisc.lookAt(this.camera.position);
 
     this.renderer.render(this.scene, this.camera);
   }

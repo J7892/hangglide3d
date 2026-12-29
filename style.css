@@ -151,10 +151,12 @@ button[aria-pressed="true"] {
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(92vw, 460px);
+  max-height: 92%;
+  overflow-y: auto;
   background: rgba(14, 15, 28, 0.88);
   border: 2px solid var(--c64-light-blue);
   border-radius: 10px;
-  padding: 18px 20px;
+  padding: 14px 18px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(6px);
   z-index: 10;
@@ -198,19 +200,19 @@ button[aria-pressed="true"] {
 .overlay-body {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .menu-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 12px;
+  padding: 5px 10px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.04);
   color: #cfc6b6;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   cursor: pointer;

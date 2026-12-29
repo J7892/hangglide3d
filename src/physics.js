@@ -10,6 +10,7 @@ import {
   getPolarSink,
   getWindAt,
   getRidgeEffectAt,
+  isOverWater,
   sampleTerrainHeight,
 } from './world.js';
 
@@ -17,17 +18,17 @@ const TAP_HOLD_DELAY = 0.25;
 const SET_SPEED_RATE = 18;
 const ZOOM_ENERGY = 0.019;
 
-export function createRacer3D(offsetX = 0) {
+export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y) {
   return {
     x: offsetX,
-    y: CLIFF_Y + 4.5,
+    y: cliffY + 4.5,
     z: CLIFF_Z + 8,
     vx: 0,
     vy: 0,
     vz: 0,
-    yaw: 0, // 0 = facing -Z (outbound toward Turn Pylon); +PI/2 = West (-X); -PI/2 = East (+X)
-    pitch: 0, // -1 (flare/nose up) .. +1 (dive/nose down)
-    roll: 0, // radians: >0 = banked right (right wing down), <0 = banked left
+    yaw: 0, // 0 = facing -Z (outbound toward Turn Pylon / Goal)
+    pitch: 0,
+    roll: 0,
     diveBoost: 0,
     stallTimer: 0,
     thermalCombo: 0,
@@ -36,6 +37,8 @@ export function createRacer3D(offsetX = 0) {
     cloudCharges: new Map(),
     leg: 'out', // 'out' | 'back' | 'landing'
     state: 'ready', // 'ready' | 'flying' | 'falling' | 'crashing' | 'landed' | 'crashed'
+    splashed: false,
+    lakeWarned: null,
     endReason: '',
     crashTimer: 0,
     crashDuration: 0.85,
@@ -55,6 +58,7 @@ export function createRacer3D(offsetX = 0) {
     activeRidge: 0,
     buffetAmount: 0,
     groundSpeed: 0,
+    ai: null,
   };
 }
 
@@ -122,6 +126,8 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     onRoundPylon = () => {},
     onCrossFinish = () => {},
     onCrashImpact = () => {},
+    onSplash = () => {},
+    onLakeAhead = () => {},
   } = callbacks;
 
   // Detect active thermal (3D cylinder)
@@ -176,7 +182,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       // In 3D, +vy is UP, so stalling sinks strongly (-wing.stallDrop)
       racer.vy += (-wing.stallDrop - racer.vy) * Math.min(1, dt * 5.5);
     } else {
-      const setSpeed = controlMode === 'set';
+      const setSpeed = controlMode === 'set' && !racer.ai;
       let setAccel = 0;
 
       if (setSpeed) {
@@ -223,11 +229,12 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       const bankSinkPenalty = (1 / Math.max(0.65, Math.cos(racer.roll)) - 1) * 2.4;
 
       // Pitch/polar sink (positive = sinking)
+      const trimSink = getPolarSink(wing, wing.trimSpeed);
       let pitchSink;
       if (setSpeed) {
         pitchSink =
           getPolarSink(wing, airspeed) -
-          wing.trimSpeed / wing.glideRatio +
+          trimSink +
           ZOOM_ENERGY * airspeed * setAccel;
       } else if (racer.pitch >= 0) {
         pitchSink = racer.pitch * (4.0 + racer.diveBoost * 0.12);
@@ -238,7 +245,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         pitchSink = racer.pitch * 2.8 * Math.max(0, 1 - slowness / 12) + slowness * 0.28;
       }
 
-      const baseSink = wing.trimSpeed / wing.glideRatio + pitchSink + bankSinkPenalty;
+      const baseSink = trimSink + pitchSink + bankSinkPenalty;
       const ridgeLift = getRidgeEffectAt(level, racer.x, racer.y, racer.z);
       racer.activeRidge = ridgeLift;
 
@@ -317,6 +324,21 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       racer.maxReachDist = distFromCliff;
     }
 
+    // "LAKE AHEAD" warning within 550 units of a lake shore
+    if (level.lakes && level.lakes.length > 0 && !racer.finished) {
+      const back = racer.leg === 'back';
+      const d = -racer.z;
+      const lake = level.lakes.find((l) => {
+        const toShore = back ? d - l.d1 : l.d0 - d;
+        return toShore > 0 && toShore < 550;
+      });
+      const tag = lake && `${lake.d0}_${back}`;
+      if (lake && racer.lakeWarned !== tag) {
+        racer.lakeWarned = tag;
+        onLakeAhead(lake);
+      }
+    }
+
     // Dust devils hazard
     for (const dd of level.dustDevils) {
       const groundY = sampleTerrainHeight(dd.x, dd.z, level);
@@ -382,8 +404,16 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       racer.staticCharge = Math.min(1, maxRemainingCharge);
     }
 
-    // Race checkpoints: Outbound Turn Pylon -> Return Finish Pylon
-    if (racer.leg === 'out') {
+    // Race checkpoints: Straight-out Goal (oneWay) OR Outbound Turn Pylon -> Return Finish Pylon
+    if (level.oneWay && racer.leg === 'out') {
+      if (racer.z <= level.pylonZ) {
+        racer.leg = 'landing';
+        racer.finished = true;
+        racer.finishTime = elapsedTime;
+        onCrossFinish();
+        return 'crossed_finish';
+      }
+    } else if (racer.leg === 'out') {
       const distPylon = Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ);
       if (distPylon <= level.pylonRadius || racer.z <= level.pylonZ - 10) {
         racer.leg = 'back';
@@ -400,17 +430,34 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
     }
 
-    // Terrain collision / landing
+    // Terrain / Water collision & landing
+    const cliffY = level.cliffY ?? CLIFF_Y;
     const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
-    if (racer.y - 3.2 <= terrainY) {
+    const overLake = isOverWater(level, racer.z, 0) && terrainY < 1.5;
+    const surfaceY = overLake ? 1.6 : terrainY;
+
+    if (racer.y - 3.2 <= surfaceY) {
+      if (overLake) {
+        racer.y = 1.6;
+        racer.vx = racer.vy = racer.vz = 0;
+        racer.state = 'crashing';
+        racer.splashed = true;
+        racer.crashDuration = 0.85;
+        racer.crashTimer = 0.85;
+        racer.crashProgress = 0;
+        racer.endReason = 'SPLASHED INTO THE LAKE!';
+        onSplash(racer.x, 1.6, racer.z);
+        return 'ok';
+      }
+
       const onFlatCliffTop =
         racer.z >= CLIFF_Z + 2 &&
         Math.abs(racer.x) <= CLIFF_HALF_W &&
-        Math.abs(terrainY - CLIFF_Y) < 2 &&
+        Math.abs(terrainY - cliffY) < 2 &&
         racer.stallTimer <= 0 &&
         racer.vy > -11;
 
-      const onDesertFloor = terrainY < 6.5 && racer.stallTimer <= 0 && racer.vy > -12;
+      const onFlatFloor = terrainY < 6.5 && racer.stallTimer <= 0 && racer.vy > -12;
 
       if (onFlatCliffTop) {
         racer.y = terrainY + 3.0;
@@ -422,13 +469,18 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         return 'landed';
       }
 
-      if (onDesertFloor) {
+      if (onFlatFloor) {
         racer.y = terrainY + 3.0;
         racer.vx = racer.vy = racer.vz = 0;
         racer.roll = 0;
         racer.pitch = 0;
         racer.state = 'landed';
-        racer.endReason = racer.finished ? 'SAFE DESERT LANDING!' : 'SANK OUT - SAFE LANDING';
+        racer.endReason =
+          level.oneWay && racer.finished
+            ? 'LANDED IN THE GOAL FIELD!'
+            : racer.finished
+              ? 'SAFE LANDING!'
+              : 'SANK OUT - SAFE LANDING';
         return 'landed';
       }
 
@@ -436,6 +488,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       racer.y = terrainY + 1.5;
       racer.vx = racer.vy = racer.vz = 0;
       racer.state = 'crashing';
+      racer.splashed = false;
       racer.crashDuration = 0.85;
       racer.crashTimer = 0.85;
       racer.crashProgress = 0;
@@ -457,15 +510,19 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     racer.tumbleRoll += 7.2 * dt;
 
     const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
-    if (racer.y - 2.5 <= terrainY) {
-      racer.y = terrainY + 1.5;
+    const overLake = isOverWater(level, racer.z, 0) && terrainY < 1.5;
+    const surfaceY = overLake ? 1.6 : terrainY;
+    if (racer.y - 2.5 <= surfaceY) {
+      racer.y = surfaceY + (overLake ? 0 : 1.5);
       racer.vx = racer.vy = racer.vz = 0;
       racer.state = 'crashing';
+      racer.splashed = overLake;
       racer.crashDuration = 0.75;
       racer.crashTimer = 0.75;
       racer.crashProgress = 0;
-      racer.endReason = racer.endReason || 'CRASHED ON DESERT!';
-      onCrashImpact(racer.x, terrainY, racer.z);
+      racer.endReason = overLake ? 'SPLASHED INTO THE LAKE!' : racer.endReason || 'CRASHED!';
+      if (overLake) onSplash(racer.x, 1.6, racer.z);
+      else onCrashImpact(racer.x, terrainY, racer.z);
     }
   } else if (racer.state === 'crashing') {
     racer.crashTimer -= dt;

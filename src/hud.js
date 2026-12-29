@@ -60,6 +60,7 @@ export class FlightHud {
       lives,
       gameMode,
       turnPlayer,
+      pilotSkillLabel,
       varioMode,
       controlMode,
       invertedPitch,
@@ -169,36 +170,57 @@ export class FlightHud {
     ctx.fill();
 
     // Waypoint distance & leg pill below compass
+    const isOneWay = Boolean(level.oneWay);
     const legLabel =
       racer.leg === 'out'
-        ? `TURN PYLON  ${distToTarget}M`
+        ? isOneWay
+          ? `GOAL  ${distToTarget}M`
+          : `TURN PYLON  ${distToTarget}M`
         : racer.leg === 'back'
           ? `FINISH PYLON  ${distToTarget}M`
-          : 'TIME STOPPED — LAND SAFELY';
+          : isOneWay
+            ? 'GOAL REACHED — LAND IN FIELD'
+            : 'TIME STOPPED — LAND SAFELY';
     ctx.font = '700 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = targetColor;
+    ctx.fillStyle = isOneWay ? '#94e089' : targetColor;
     ctx.fillText(legLabel, W * 0.5, tapeY + 49);
 
-    // Leg progress bar
+    // Leg progress bar (with blue lake segments shown)
+    const totalOut = Math.abs(level.pylonZ);
     const totalCourse = Math.abs(level.pylonZ - level.finishZ);
     let legProgress = 0;
-    if (racer.leg === 'out') {
-      legProgress = Math.max(0, Math.min(1, -racer.z / Math.abs(level.pylonZ))) * 0.5;
+    if (isOneWay) {
+      legProgress = Math.max(0, Math.min(1, -racer.z / totalOut));
+    } else if (racer.leg === 'out') {
+      legProgress = Math.max(0, Math.min(1, -racer.z / totalOut)) * 0.5;
     } else if (racer.leg === 'back') {
       legProgress = 0.5 + Math.max(0, Math.min(1, (racer.z - level.pylonZ) / totalCourse)) * 0.5;
     } else {
       legProgress = 1;
     }
-    ctx.fillStyle = 'rgba(20, 24, 34, 0.7)';
+    ctx.fillStyle = 'rgba(20, 24, 34, 0.72)';
     ctx.fillRect(tapeX, tapeY + 55, tapeW, 5);
-    ctx.fillStyle = targetColor;
+
+    // Draw lakes on the progress bar so pilot can plan crossings
+    if (level.lakes && level.lakes.length > 0) {
+      ctx.fillStyle = '#2d93b8';
+      for (const lake of level.lakes) {
+        const f0 = Math.max(0, Math.min(1, lake.d0 / totalOut)) * (isOneWay ? 1 : 0.5);
+        const f1 = Math.max(0, Math.min(1, lake.d1 / totalOut)) * (isOneWay ? 1 : 0.5);
+        ctx.fillRect(tapeX + tapeW * f0, tapeY + 55, Math.max(3, tapeW * (f1 - f0)), 5);
+      }
+    }
+
+    ctx.fillStyle = isOneWay ? '#94e089' : targetColor;
     ctx.fillRect(tapeX, tapeY + 55, tapeW * legProgress, 5);
-    ctx.fillStyle = '#bfce72';
-    ctx.fillRect(tapeX + tapeW * 0.5 - 1, tapeY + 53, 2, 9);
+    if (!isOneWay) {
+      ctx.fillStyle = '#bfce72';
+      ctx.fillRect(tapeX + tapeW * 0.5 - 1, tapeY + 53, 2, 9);
+    }
 
     // --- 2. LEFT INSTRUMENT PANEL (AS / GS / WIND) ---
-    const panelW = 166;
+    const panelW = 180;
     const panelH = 98;
     const leftX = 14;
     const topY = 12;
@@ -286,9 +308,11 @@ export class FlightHud {
     const statusTag =
       gameMode === '1p_time'
         ? `GLD:${lives}`
-        : gameMode === '2p_turn'
-          ? `P${turnPlayer}`
-          : '2P RACE';
+        : gameMode === '1p_pilot'
+          ? `VS ${pilotSkillLabel || 'AI'}`
+          : gameMode === '2p_turn'
+            ? `P${turnPlayer}`
+            : '2P RACE';
     ctx.fillStyle = '#94e089';
     ctx.fillText(statusTag, rightX + panelW - 10, topY + 54);
 
@@ -325,7 +349,12 @@ export class FlightHud {
     ctx.font = '700 9px ui-monospace, monospace';
     ctx.fillStyle = '#9f9f9f';
     const diffShort = difficulty.id === 'medium' ? 'MED' : difficulty.label;
-    ctx.fillText(`${level.name} · ${diffShort} · ${cameraMode.toUpperCase()}`, rightX + 10, topY + 92);
+    ctx.fillText(
+      `${level.name} · ${diffShort} · ${cameraMode.toUpperCase()}`,
+      rightX + 10,
+      topY + 92,
+      panelW - 18
+    );
 
     // --- 4. SUBTLE HORIZON PIP & BANK INDICATOR ---
     if (flying && cameraMode === 'fpv') {
