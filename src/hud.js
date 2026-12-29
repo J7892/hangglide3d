@@ -85,19 +85,23 @@ export class FlightHud {
     const unitLabel = speedUnits === 'kmh' ? 'KM/H' : 'MPH';
     const airspeed = flying ? getAirspeed(racer) : 0;
     const groundspeed = flying ? racer.groundSpeed : 0;
+    const isMetric = speedUnits === 'kmh';
+    const altUnit = isMetric ? 'M' : 'FT';
     const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
-    let agl;
-    let altFt;
+    let altMeters;
+    let aglMeters;
     if (level.realSite?.meta) {
-      // Display authentic ASL & AGL feet scaled to the real site's elevation range
       const m = level.realSite.meta;
       const metersPerUnit = (m.maxElevM - m.minElevM) / (m.worldMaxH || 680);
-      altFt = Math.max(0, Math.round((m.minElevM + racer.y * metersPerUnit) * 3.28084));
-      agl = Math.max(0, Math.round((racer.y - terrainY) * metersPerUnit * 3.28084));
+      altMeters = Math.max(0, m.minElevM + racer.y * metersPerUnit);
+      aglMeters = Math.max(0, (racer.y - terrainY) * metersPerUnit);
     } else {
-      agl = Math.max(0, Math.round((racer.y - terrainY) * 3.28)); // Feet AGL
-      altFt = Math.max(0, Math.round(racer.y * 3.28));
+      altMeters = Math.max(0, racer.y);
+      aglMeters = Math.max(0, racer.y - terrainY);
     }
+    const altScale = isMetric ? 1 : 3.28084;
+    const altDisplay = Math.round(altMeters * altScale);
+    const aglDisplay = Math.round(aglMeters * altScale);
 
     // --- 1. TOP COMPASS TAPE & PYLON BEARING ---
     const tapeW = Math.min(360, W * 0.44);
@@ -319,19 +323,19 @@ export class FlightHud {
     ctx.textAlign = 'left';
     ctx.font = '700 11px ui-monospace, monospace';
     ctx.fillStyle = '#9f9f9f';
-    ctx.fillText('ALT (FT)', rightX + 10, topY + 18);
+    ctx.fillText(`ALT (${altUnit})`, rightX + 10, topY + 18);
     ctx.fillStyle = '#bfce72';
     ctx.textAlign = 'right';
     ctx.fillText(formatTime(elapsedTime), rightX + panelW - 10, topY + 18);
 
     ctx.textAlign = 'left';
     ctx.font = '700 22px ui-monospace, monospace';
-    ctx.fillStyle = agl < 45 && flying ? '#e04838' : '#ffffff';
-    ctx.fillText(String(altFt).padStart(4, ' '), rightX + 10, topY + 40);
+    ctx.fillStyle = aglMeters < 14 && flying ? '#e04838' : '#ffffff';
+    ctx.fillText(String(altDisplay).padStart(4, ' '), rightX + 10, topY + 40);
 
     ctx.font = '700 10px ui-monospace, monospace';
     ctx.fillStyle = '#cfc6b6';
-    ctx.fillText(`AGL ${agl} FT`, rightX + 10, topY + 54);
+    ctx.fillText(`AGL ${aglDisplay} ${altUnit}`, rightX + 10, topY + 54);
 
     // Lives / Mode / Difficulty
     ctx.textAlign = 'right';
