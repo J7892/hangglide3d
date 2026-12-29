@@ -338,6 +338,30 @@ export const COURSES = [
       sunColor: 0xfffaf0,
     },
   },
+  {
+    id: 'mont_st_pierre',
+    label: 'MONT-SAINT-PIERRE, QC (REAL)',
+    realSiteId: 'mont_st_pierre',
+    def: {
+      name: 'MONT-SAINT-PIERRE, QC',
+      tagline: 'REAL TOPOGRAPHY · GASPÉ COASTAL CLIFFS',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 30,
+      startThermals: 6,
+      extraThermals: 8,
+      thermalRate: 2.0,
+      stormCount: 2,
+      skyTop: 0x13427e,
+      skyHorizon: 0x9fd0ee,
+      fogColor: 0xbcd6e6,
+      groundColor: 0x2c5c48,
+      sunColor: 0xfffcf2,
+    },
+  },
 ];
 
 function smoothstep(edge0, edge1, x) {
@@ -591,9 +615,13 @@ export function buildLevel(
     const halfSpan = realSiteData.worldSpan * 0.48;
     const cloudY = meta.cloudY || 2250;
     const maxFlightY = meta.maxFlightY || 2180;
-    // Prevailing westerly valley wind blowing gently up Mount 7's west face!
-    const windX = 3 + Math.random() * 3.5;
-    const windZ = (Math.random() - 0.5) * 4.0;
+    // Use site's prevailing wind if defined (e.g. onshore St. Lawrence breeze at Mont-Saint-Pierre)
+    const windX = meta.prevailingWind
+      ? meta.prevailingWind.wx + (Math.random() - 0.5) * 2.0
+      : 3 + Math.random() * 3.5;
+    const windZ = meta.prevailingWind
+      ? meta.prevailingWind.wz + (Math.random() - 0.5) * 2.0
+      : (Math.random() - 0.5) * 4.0;
     const windSeed = Math.random() * Math.PI * 2;
 
     const clouds = [];
@@ -806,8 +834,10 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     level.thermals.push(house);
 
     const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
+    const hasOcean = Boolean(level.realSite.meta?.hasOcean);
     for (const c of level.clouds) {
       if (level.thermals.length >= targetCount) break;
+      if (hasOcean && sampleTerrainHeight(c.x, c.z, level) < 1.8) continue;
       if (!clearOfSinkZone(c.x, c.z, 210, level)) continue;
       level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 210, true));
     }

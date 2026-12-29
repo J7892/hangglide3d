@@ -1,0 +1,44 @@
+{
+  "id": "mont_st_pierre",
+  "name": "MONT-SAINT-PIERRE, QC",
+  "tagline": "REAL TOPOGRAPHY \u00b7 GASP\u00c9 COASTAL CLIFFS",
+  "size": 512,
+  "minElevM": 1.0,
+  "maxElevM": 704.0,
+  "worldSpan": 22000.0,
+  "worldMaxH": 646.8,
+  "speedScale": 0.45,
+  "hasOcean": true,
+  "prevailingWind": {
+    "wx": 0.5,
+    "wz": 5.5
+  },
+  "cloudY": 1350,
+  "maxFlightY": 1290,
+  "launch": {
+    "lat": 49.2261,
+    "lon": -65.7858,
+    "x": 2770.8,
+    "z": 3997.8,
+    "elevM": 418.0,
+    "y": 383.7,
+    "yaw": 1.8041
+  },
+  "turnPylon": {
+    "lat": 49.2185,
+    "lon": -65.875,
+    "x": -2811.1,
+    "z": 4726.0,
+    "elevM": 191.0,
+    "y": 174.8
+  },
+  "finishPylon": {
+    "lat": 49.2225,
+    "lon": -65.809,
+    "x": 1319.0,
+    "z": 4342.8,
+    "elevM": 3.0,
+    "y": 1.8
+  },
+  "attribution": "Elevation: AWS Terrain Tiles \u00b7 Imagery: Esri World Imagery"
+}

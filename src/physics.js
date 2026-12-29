@@ -471,7 +471,20 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
 
       if (level.realSite) {
-        // Real terrain: safe landing on flat valley floor / LZ (low slope), crash on steep mountain faces
+        // Coastal real sites (e.g. Mont-Saint-Pierre): touching down over ocean/estuary splashes down
+        if (level.realSite.meta?.hasOcean && terrainY < 1.2) {
+          racer.y = 1.2;
+          racer.vx = racer.vy = racer.vz = 0;
+          racer.state = 'crashing';
+          racer.splashed = true;
+          racer.crashDuration = 0.85;
+          racer.crashTimer = 0.85;
+          racer.crashProgress = 0;
+          racer.endReason = 'SPLASHED INTO THE WATER!';
+          onSplash(racer.x, 1.2, racer.z);
+          return 'ok';
+        }
+        // Real terrain: safe landing on flat valley floor / beach LZ (low slope), crash on steep cliffs
         const eps = 10;
         const slope = Math.hypot(
           (sampleTerrainHeight(racer.x + eps, racer.z, level) - sampleTerrainHeight(racer.x - eps, racer.z, level)) / (2 * eps),
@@ -483,7 +496,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
           racer.roll = 0;
           racer.pitch = 0;
           racer.state = 'landed';
-          racer.endReason = racer.finished ? 'SAFE VALLEY LZ LANDING!' : 'SAFE VALLEY LANDING';
+          racer.endReason = racer.finished ? 'SAFE LZ LANDING!' : 'SAFE LANDING';
           return 'landed';
         }
       }
