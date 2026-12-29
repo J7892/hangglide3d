@@ -488,22 +488,27 @@ export class Renderer3D {
       colors.push(r, g, b);
     };
 
-    for (const b of buildings) {
-      const pts = b.p;
-      const n = pts.length;
+    for (let bIdx = 0; bIdx < buildings.length; bIdx++) {
+      const b = buildings[bIdx];
+      const rawPts = b.p;
+      const n = rawPts.length;
       if (n < 3) continue;
 
+      // Tiny deterministic micro-jitter in height & footprint inset prevents coplanar Z-fighting
+      // on adjoining OSM party walls and overlapping building parts
+      const yJitter = ((bIdx % 19) - 9) * 0.045;
+      const xyInset = 0.992 - (bIdx % 7) * 0.0012;
       const y0 = Math.max(0, (b.y0 || 0) - 1.5);
-      const y1 = (b.y0 || 0) + (b.h || 12);
+      const y1 = (b.y0 || 0) + (b.h || 12) + yJitter;
       const pal = palettes[(b.c || 0) % palettes.length];
 
-      // Determine winding order (signed area in XZ) so walls face outward
+      // Compute centroid & signed area in XZ
       let area2 = 0;
       let cx = 0;
       let cz = 0;
       for (let i = 0; i < n; i++) {
-        const a = pts[i];
-        const next = pts[(i + 1) % n];
+        const a = rawPts[i];
+        const next = rawPts[(i + 1) % n];
         area2 += a[0] * next[1] - next[0] * a[1];
         cx += a[0];
         cz += a[1];
@@ -511,6 +516,12 @@ export class Renderer3D {
       cx /= n;
       cz /= n;
       const flip = area2 < 0;
+
+      // Apply subtle inset toward centroid so shared party walls never overlap coplanarly
+      const pts = rawPts.map((p) => [
+        cx + (p[0] - cx) * xyInset,
+        cz + (p[1] - cz) * xyInset,
+      ]);
 
       // Extruded wall quads
       for (let i = 0; i < n; i++) {
@@ -542,14 +553,18 @@ export class Renderer3D {
         pushVert(a[0], y1, a[1], nx, 0, nz, rH, gH, bH);
       }
 
-      // Rooftop cap (centroid triangle fan, facing +Y)
+      // Rooftop cap via ear-clipping triangulation (handles concave L/U-shaped towers with zero self-overlap!)
       const [rr, rg, rb] = pal.roof;
-      for (let i = 0; i < n; i++) {
-        const a = flip ? pts[(i + 1) % n] : pts[i];
-        const p2 = flip ? pts[i] : pts[(i + 1) % n];
-        pushVert(cx, y1, cz, 0, 1, 0, rr, rg, rb);
-        pushVert(p2[0], y1, p2[1], 0, 1, 0, rr, rg, rb);
-        pushVert(a[0], y1, a[1], 0, 1, 0, rr, rg, rb);
+      const contour = pts.map((p) => new THREE.Vector2(p[0], p[1]));
+      const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+      for (let f = 0; f < faces.length; f++) {
+        const [i0, i1, i2] = faces[f];
+        const v0 = pts[i0];
+        const v1 = pts[i1];
+        const v2 = pts[i2];
+        pushVert(v0[0], y1, v0[1], 0, 1, 0, rr, rg, rb);
+        pushVert(v2[0], y1, v2[1], 0, 1, 0, rr, rg, rb);
+        pushVert(v1[0], y1, v1[1], 0, 1, 0, rr, rg, rb);
       }
     }
 
