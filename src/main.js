@@ -1013,7 +1013,7 @@ async function startNewGame() {
     });
   }
 
-  announce(`Ready on launch cliff for ${level.name}. Press Space to launch.`);
+  announce(`Ready to launch for ${level.name}. Press Space to launch.`);
   glCanvas.focus();
 }
 

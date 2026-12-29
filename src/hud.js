@@ -566,7 +566,7 @@ export class FlightHud {
 
       ctx.font = '700 17px ui-monospace, monospace';
       ctx.fillStyle = blink ? '#bfce72' : '#ffffff';
-      ctx.fillText('PRESS SPACE TO LAUNCH FROM CLIFF', W * 0.5, boxY + 24);
+      ctx.fillText('PRESS SPACE TO LAUNCH', W * 0.5, boxY + 24);
       ctx.font = '700 11px ui-monospace, monospace';
       ctx.fillStyle = '#67b6bd';
       const hint =
