@@ -1,0 +1,45 @@
+{
+  "id": "annecy",
+  "name": "LAKE ANNECY, FRANCE",
+  "tagline": "REAL TOPOGRAPHY \u00b7 COL DE LA FORCLAZ",
+  "size": 512,
+  "minElevM": 343.3,
+  "maxElevM": 2292.6,
+  "worldSpan": 23500.0,
+  "worldMaxH": 1754.4,
+  "speedScale": 0.45,
+  "waterY": 95.2,
+  "prevailingWind": {
+    "wx": 4.5,
+    "wz": 0.5
+  },
+  "cloudY": 2300,
+  "maxFlightY": 2220,
+  "launch": {
+    "lat": 45.8088,
+    "lon": 6.2447,
+    "x": 6173.5,
+    "z": 7793.2,
+    "elevM": 1153.4,
+    "y": 729.1,
+    "yaw": 0.5187
+  },
+  "turnPylon": {
+    "lat": 45.878,
+    "lon": 6.188,
+    "x": 2383.4,
+    "z": 1153.1,
+    "elevM": 644.6,
+    "y": 271.2
+  },
+  "finishPylon": {
+    "name": "Doussard LZ",
+    "lat": 45.7808,
+    "lon": 6.2219,
+    "x": 4649.4,
+    "z": 10477.6,
+    "elevM": 465.5,
+    "y": 110.0
+  },
+  "attribution": "Elevation: AWS Terrain Tiles \u00b7 Imagery: Esri World Imagery"
+}

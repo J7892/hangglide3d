@@ -362,6 +362,30 @@ export const COURSES = [
       sunColor: 0xfffcf2,
     },
   },
+  {
+    id: 'annecy',
+    label: 'LAKE ANNECY, FRANCE (REAL)',
+    realSiteId: 'annecy',
+    def: {
+      name: 'LAKE ANNECY, FRANCE',
+      tagline: 'REAL TOPOGRAPHY · COL DE LA FORCLAZ',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 34,
+      startThermals: 6,
+      extraThermals: 8,
+      thermalRate: 2.0,
+      stormCount: 2,
+      skyTop: 0x16428c,
+      skyHorizon: 0xa4d2f2,
+      fogColor: 0xc2d8ea,
+      groundColor: 0x3b6e4c,
+      sunColor: 0xfffdf5,
+    },
+  },
 ];
 
 function smoothstep(edge0, edge1, x) {
@@ -835,9 +859,11 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
 
     const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
     const hasOcean = Boolean(level.realSite.meta?.hasOcean);
+    const waterY = level.realSite.meta?.waterY;
     for (const c of level.clouds) {
       if (level.thermals.length >= targetCount) break;
-      if (hasOcean && sampleTerrainHeight(c.x, c.z, level) < 1.8) continue;
+      const gh = sampleTerrainHeight(c.x, c.z, level);
+      if ((hasOcean && gh < 1.8) || (typeof waterY === 'number' && gh <= waterY + 1.2)) continue;
       if (!clearOfSinkZone(c.x, c.z, 210, level)) continue;
       level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 210, true));
     }
