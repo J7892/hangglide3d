@@ -79,6 +79,7 @@ const mobSpeed = document.getElementById('mob-speed');
 const mobWing = document.getElementById('mob-wing');
 const mobSound = document.getElementById('mob-sound');
 const mobGuide = document.getElementById('mob-guide');
+const mobRestart = document.getElementById('mob-restart');
 const mobMainMenu = document.getElementById('mob-main-menu');
 const mobResume = document.getElementById('mob-resume');
 
@@ -823,6 +824,18 @@ function renderOverlay() {
     leaveBtn.textContent = 'YES, RETURN TO MENU (ENTER)';
     leaveBtn.addEventListener('click', returnToMenu);
     overlayBody.appendChild(leaveBtn);
+  } else if (state === 'confirm_restart') {
+    overlayTitle.textContent = 'RESTART FLIGHT?';
+    addStat('Your current flight will end.', 'warn');
+    addCta('KEEP FLYING (ESC)', cancelReturnToMenu);
+    const restartBtn = document.createElement('button');
+    restartBtn.type = 'button';
+    restartBtn.className = 'menu-row';
+    restartBtn.style.justifyContent = 'center';
+    restartBtn.style.marginTop = '4px';
+    restartBtn.textContent = 'YES, RESTART (ENTER)';
+    restartBtn.addEventListener('click', startNewGame);
+    overlayBody.appendChild(restartBtn);
   } else if (state === 'turn_handoff') {
     overlayTitle.textContent = 'PLAYER 1 DONE';
     addStat(summaryReason, 'accent');
@@ -1213,6 +1226,17 @@ function togglePause() {
 
 let stateBeforeConfirm = 'playing';
 
+function requestRestartGame() {
+  if ((state === 'playing' && getLocalRacer().state !== 'ready') || state === 'paused') {
+    stateBeforeConfirm = state;
+    state = 'confirm_restart';
+    sidAudio.updateWindRush(0, false);
+    renderOverlay();
+  } else {
+    startNewGame();
+  }
+}
+
 function requestReturnToMenu() {
   if (state === 'playing' || state === 'paused') {
     stateBeforeConfirm = state;
@@ -1225,7 +1249,7 @@ function requestReturnToMenu() {
 }
 
 function cancelReturnToMenu() {
-  if (state !== 'confirm_menu') return;
+  if (state !== 'confirm_menu' && state !== 'confirm_restart') return;
   state = stateBeforeConfirm === 'paused' ? 'paused' : 'playing';
   renderOverlay();
   glCanvas.focus();
@@ -2041,10 +2065,14 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === '?') {
     if (guideDialog && !guideDialog.open) guideDialog.showModal();
   } else if (e.key === 'Escape' && state !== 'title') {
-    if (state === 'confirm_menu') cancelReturnToMenu();
+    if (state === 'confirm_menu' || state === 'confirm_restart') cancelReturnToMenu();
     else requestReturnToMenu();
   } else if (state === 'confirm_menu') {
     if (e.key === 'Enter') returnToMenu();
+    else if (e.key === ' ') cancelReturnToMenu();
+    return;
+  } else if (state === 'confirm_restart') {
+    if (e.key === 'Enter') startNewGame();
     else if (e.key === ' ') cancelReturnToMenu();
     return;
   } else if (e.key === ' ' || e.key === 'Enter') {
@@ -2119,7 +2147,7 @@ glCanvas.addEventListener('pointerup', endDrag);
 glCanvas.addEventListener('pointercancel', endDrag);
 
 // Toolbar & Dialog bindings
-btnStart.addEventListener('click', startNewGame);
+btnStart.addEventListener('click', requestRestartGame);
 btnPause.addEventListener('click', togglePause);
 btnMenu.addEventListener('click', requestReturnToMenu);
 btnWing.addEventListener('click', toggleWingType);
@@ -2187,6 +2215,20 @@ if (mobGuide) {
   mobGuide.addEventListener('click', () => {
     if (mobileDrawer && mobileDrawer.open) mobileDrawer.close();
     if (guideDialog && !guideDialog.open) guideDialog.showModal();
+  });
+}
+if (mobRestart) {
+  mobRestart.addEventListener('click', () => {
+    const wasFlying = mobileDrawerPausedFlight;
+    mobileDrawerPausedFlight = false;
+    if (mobileDrawer && mobileDrawer.open) mobileDrawer.close();
+    if (wasFlying) {
+      stateBeforeConfirm = 'playing';
+      state = 'confirm_restart';
+      renderOverlay();
+    } else {
+      requestRestartGame();
+    }
   });
 }
 if (mobMainMenu) {
@@ -2381,6 +2423,11 @@ function handleGamepadActions(gp) {
 
   if (state === 'confirm_menu') {
     if (gp.confirm) returnToMenu();
+    else if (gp.back || gp.pause) cancelReturnToMenu();
+    return;
+  }
+  if (state === 'confirm_restart') {
+    if (gp.confirm) startNewGame();
     else if (gp.back || gp.pause) cancelReturnToMenu();
     return;
   }
