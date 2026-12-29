@@ -756,7 +756,7 @@ export function createThermalAt(x, z, level, strength = 11.5, radius = 78, immed
     visible: immediate,
     reveal: immediate ? 1 : 0,
     life: 22 + Math.random() * 8,
-    hasBird: Math.random() < 0.5,
+    hasBird: Math.random() < (level?.realSite ? 0.65 : 0.5),
     birdPhase: Math.random() * Math.PI * 2,
     birdAlt: 0.25 + Math.random() * 0.5,
   };

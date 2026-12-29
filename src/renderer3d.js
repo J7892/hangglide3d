@@ -1269,26 +1269,42 @@ export class Renderer3D {
     return { group: g, outer, core, rings, height };
   }
 
-  createBirdVisual() {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x1a1714, side: THREE.DoubleSide });
+  createBirdVisual(count = 1, scale = 1) {
+    const root = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0x181614, side: THREE.DoubleSide });
+    const members = [];
 
-    const leftWing = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.4), mat);
-    leftWing.rotation.x = -Math.PI / 2;
-    leftWing.position.x = -2.75;
+    for (let i = 0; i < count; i++) {
+      const bird = new THREE.Group();
+      bird.scale.setScalar(scale * (0.88 + (i % 3) * 0.12));
 
-    const rightWing = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.4), mat);
-    rightWing.rotation.x = -Math.PI / 2;
-    rightWing.position.x = 2.75;
+      const leftWing = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.5), mat);
+      leftWing.rotation.x = -Math.PI / 2;
+      leftWing.position.x = -2.75;
 
-    const leftPivot = new THREE.Group();
-    leftPivot.add(leftWing);
-    const rightPivot = new THREE.Group();
-    rightPivot.add(rightWing);
+      const rightWing = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 1.5), mat);
+      rightWing.rotation.x = -Math.PI / 2;
+      rightWing.position.x = 2.75;
 
-    g.add(leftPivot, rightPivot);
-    this.dynamicGroup.add(g);
-    return { group: g, leftPivot, rightPivot };
+      const leftPivot = new THREE.Group();
+      leftPivot.add(leftWing);
+      const rightPivot = new THREE.Group();
+      rightPivot.add(rightWing);
+
+      bird.add(leftPivot, rightPivot);
+      root.add(bird);
+      members.push({
+        bird,
+        leftPivot,
+        rightPivot,
+        phaseOff: i * ((Math.PI * 2) / Math.max(1, count)) + i * 0.35,
+        radMult: 0.78 + (i % 3) * 0.18,
+        altOff: (i - (count - 1) * 0.5) * (scale > 1 ? 26 : 0),
+      });
+    }
+
+    this.dynamicGroup.add(root);
+    return { group: root, members };
   }
 
   triggerLightningBolt(fromPos, toPos) {
@@ -1436,22 +1452,36 @@ export class Renderer3D {
         ring.material.opacity = Math.sin(cycle * Math.PI) * (isActive ? 0.55 : 0.32);
       });
 
-      // Soaring birds (always visible when th.hasBird; especially critical in Vario Mode)
+      // Soaring birds (always visible when th.hasBird; kettles of 3 larger birds at working altitude on real/city sites)
       if (th.hasBird) {
         let bv = this.birdMeshes.get(th.id);
         if (!bv) {
-          bv = this.createBirdVisual();
+          bv = this.createBirdVisual(level.realSite ? 3 : 1, level.realSite ? 2.3 : 1.0);
           this.birdMeshes.set(th.id, bv);
         }
-        const ang = elapsed * 1.15 + th.birdPhase;
-        const r = th.radius * 0.52;
-        const by = th.bottomY + (th.topY - th.bottomY) * th.birdAlt + Math.sin(elapsed * 0.9 + th.birdPhase) * 8;
-        bv.group.position.set(th.x + Math.cos(ang) * r, by, th.z + Math.sin(ang) * r);
-        bv.group.rotation.y = -ang;
-        bv.group.rotation.z = 0.35; // Banked into circle
-        const flap = Math.sin(elapsed * 4.5 + th.birdPhase) * 0.22;
-        bv.leftPivot.rotation.z = flap;
-        bv.rightPivot.rotation.z = -flap;
+        const baseR = th.radius * 0.52;
+        const baseY = level.realSite
+          ? Math.min(
+              th.topY - 60,
+              th.bottomY +
+                Math.max(
+                  105,
+                  Math.min(540, (level.launchY || 320) * (0.42 + th.birdAlt * 0.72))
+                )
+            )
+          : th.bottomY + (th.topY - th.bottomY) * th.birdAlt;
+
+        for (const m of bv.members) {
+          const ang = elapsed * (level.realSite ? 0.72 : 1.15) + th.birdPhase + m.phaseOff;
+          const r = baseR * m.radMult;
+          const by = baseY + m.altOff + Math.sin(elapsed * 0.9 + th.birdPhase + m.phaseOff) * 8;
+          m.bird.position.set(th.x + Math.cos(ang) * r, by, th.z + Math.sin(ang) * r);
+          m.bird.rotation.y = -ang;
+          m.bird.rotation.z = 0.35; // Banked into circle
+          const flap = Math.sin(elapsed * 4.2 + th.birdPhase + m.phaseOff) * 0.22;
+          m.leftPivot.rotation.z = flap;
+          m.rightPivot.rotation.z = -flap;
+        }
       }
     }
 
