@@ -65,6 +65,12 @@ export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
     buffetAmount: 0,
     groundSpeed: 0,
     landingReport: null,
+    track: [], // Breadcrumb XC trail [{ x, z, vy }]
+    trackTimer: 0,
+    varioSamples: [], // Rolling 14s samples [{ x, z, vy, t }] for Thermal Centering Assistant
+    varioSampleTimer: 0,
+    thermalAssistAlpha: 0,
+    bankHoldTime: 0,
     ai: null,
   };
 }
@@ -410,6 +416,37 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     racer.y += racer.vy * moveScale * dt;
     racer.z += racer.vz * moveScale * dt;
     racer.groundSpeed = Math.hypot(racer.vx, racer.vz);
+
+    // Record breadcrumb XC flight trail & rolling vario samples for Thermal Centering Assistant
+    if (!racer.ai) {
+      racer.trackTimer -= dt;
+      if (racer.trackTimer <= 0) {
+        racer.trackTimer = 0.9;
+        const last = racer.track[racer.track.length - 1];
+        if (!last || Math.hypot(racer.x - last.x, racer.z - last.z) >= 14) {
+          racer.track.push({ x: racer.x, z: racer.z, vy: racer.vy });
+          if (racer.track.length > 650) racer.track.shift();
+        }
+      }
+
+      if (Math.abs(racer.roll) > 0.2) {
+        racer.bankHoldTime = Math.min(5, racer.bankHoldTime + dt);
+      } else {
+        racer.bankHoldTime = Math.max(0, racer.bankHoldTime - dt * 0.7);
+      }
+      const wantAssist = racer.bankHoldTime > 0.9 || (racer.activeThermal && Math.abs(racer.roll) > 0.14);
+      racer.thermalAssistAlpha += ((wantAssist ? 1 : 0) - racer.thermalAssistAlpha) * Math.min(1, dt * 3.5);
+
+      racer.varioSampleTimer -= dt;
+      if (racer.varioSampleTimer <= 0) {
+        racer.varioSampleTimer = 0.22;
+        racer.varioSamples.push({ x: racer.x, z: racer.z, vy: racer.vy, t: elapsedTime });
+        const cutoff = elapsedTime - 15;
+        while (racer.varioSamples.length > 0 && racer.varioSamples[0].t < cutoff) {
+          racer.varioSamples.shift();
+        }
+      }
+    }
 
     // Keep within valley / real-site bounds gently
     if (level.bounds) {

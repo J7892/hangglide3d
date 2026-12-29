@@ -43,6 +43,7 @@ const btnPause = document.getElementById('btn-pause');
 const btnMenu = document.getElementById('btn-menu');
 const btnWing = document.getElementById('btn-wing');
 const btnCam = document.getElementById('btn-cam');
+const btnMap = document.getElementById('btn-map');
 const btnUnits = document.getElementById('btn-units');
 const btnSpeed = document.getElementById('btn-speed');
 const btnFull = document.getElementById('btn-full');
@@ -131,6 +132,7 @@ let speedUnits = localStorage.getItem(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
 let controlMode = localStorage.getItem(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
 // Default to inverted pitch (Up = Dive, Down = Flare)
 let invertedPitch = localStorage.getItem(INVERTED_KEY) !== 'false';
+let showMiniMap = true;
 
 let levelIndex = 0;
 let level = buildLevel(0, DIFFICULTIES[1]);
@@ -215,6 +217,11 @@ function syncToolbar() {
   btnCam.setAttribute('aria-pressed', String(renderer3d.cameraMode === 'chase'));
   btnCam.textContent = renderer3d.cameraMode === 'chase' ? 'CAM: CHASE' : 'CAM: FPV';
 
+  if (btnMap) {
+    btnMap.setAttribute('aria-pressed', String(showMiniMap));
+    btnMap.textContent = showMiniMap ? 'MAP: ON' : 'MAP: OFF';
+  }
+
   btnUnits.textContent = speedUnits === 'kmh' ? 'KM/H' : 'MPH';
 
   if (btnSpeed) {
@@ -280,6 +287,12 @@ function toggleCameraMode() {
   glCanvas.focus();
 }
 
+function toggleMiniMap() {
+  showMiniMap = !showMiniMap;
+  syncToolbar();
+  glCanvas.focus();
+}
+
 function toggleSpeedUnits() {
   speedUnits = speedUnits === 'kmh' ? 'mph' : 'kmh';
   try {
@@ -341,14 +354,166 @@ function toggleMute() {
   glCanvas.focus();
 }
 
+// Context-aware list of visible Main Menu rows (two columns: 'left' = Flight Setup, 'right' = Conditions & Controls)
+function getTitleMenuItems() {
+  const activeMode = GAME_MODES[selectedModeIdx % GAME_MODES.length];
+  const course = getCourse();
+  const items = [];
+
+  // Left column: Mode, Course, Route
+  GAME_MODES.forEach((m, idx) => {
+    items.push({
+      col: 'left',
+      label: m.label,
+      val: idx === selectedModeIdx ? '●' : '',
+      isMode: true,
+      modeIdx: idx,
+      onClick: () => {
+        if (selectedModeIdx === idx && menuFocusIdx === idx) {
+          startNewGame();
+        } else {
+          selectedModeIdx = idx;
+          menuFocusIdx = idx;
+          sidAudio.playTurn();
+          renderOverlay();
+        }
+      },
+      onChange: () => {
+        selectedModeIdx = idx;
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    });
+  });
+
+  items.push({
+    col: 'left',
+    label: 'COURSE',
+    val: course.label,
+    onChange: (dir) => {
+      selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
+      syncDefaultRouteForCourse();
+      sidAudio.playTurn();
+      previewSelectedCourse();
+      renderOverlay();
+    },
+  });
+
+  items.push({
+    col: 'left',
+    label: 'ROUTE',
+    val: getRoute().label,
+    onChange: (dir) => {
+      selectedRouteIdx = (selectedRouteIdx + dir + ROUTES.length) % ROUTES.length;
+      sidAudio.playTurn();
+      previewSelectedCourse();
+      renderOverlay();
+    },
+  });
+
+  // Right column: Context-aware settings (hide irrelevant rows!)
+  if (activeMode.id === '1p_pilot') {
+    items.push({
+      col: 'right',
+      label: 'COMPUTER PILOT',
+      val: getPilotSkill().label,
+      onChange: (dir) => {
+        selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    });
+  }
+
+  if (!course.def?.singleCourse) {
+    items.push({
+      col: 'right',
+      label: 'SERIES',
+      val: endlessMode ? 'ENDLESS' : '3-RACE',
+      onChange: () => {
+        endlessMode = !endlessMode;
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    });
+  }
+
+  items.push(
+    {
+      col: 'right',
+      label: 'DIFFICULTY',
+      val: getDifficulty().label,
+      onChange: (dir) => {
+        selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'right',
+      label: 'WIND',
+      val: getWindLevel().label,
+      onChange: (dir) => {
+        selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'right',
+      label: 'VARIO MODE',
+      val: varioMode ? 'ON (AUDIO)' : 'OFF',
+      onChange: () => {
+        varioMode = !varioMode;
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'right',
+      label: 'WING',
+      val: wingType === 'para' ? 'PARAGLIDER' : 'HANG GLIDER',
+      onChange: () => {
+        toggleWingType();
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'right',
+      label: 'CONTROLS',
+      val: controlMode === 'set' ? 'SET SPEED' : 'CLASSIC',
+      onChange: () => {
+        toggleControlMode();
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'right',
+      label: 'PITCH',
+      val: invertedPitch ? 'INVERTED (↑ DIVE)' : 'STANDARD (↓ DIVE)',
+      onChange: () => {
+        toggleInvertedPitch();
+        sidAudio.playTurn();
+        renderOverlay();
+      },
+    }
+  );
+
+  return items;
+}
+
 // Overlay Rendering (Title Menu, Pause, Summary, Course Clear, Victory, Game Over)
 function renderOverlay() {
   if (state === 'playing') {
     overlayCard.classList.add('is-hidden');
+    overlayCard.classList.remove('is-menu');
     return;
   }
 
   overlayCard.classList.remove('is-hidden');
+  overlayCard.classList.toggle('is-menu', state === 'title');
   const placeAtBottom =
     state === 'flight_summary' ||
     state === 'level_clear' ||
@@ -360,109 +525,27 @@ function renderOverlay() {
 
   if (state === 'title') {
     overlayTitle.textContent = 'XC SKY RACE 3D';
-    const diff = getDifficulty();
-    const rows = [
-      ...GAME_MODES.map((m, idx) => ({
-        label: m.label,
-        val: idx === selectedModeIdx ? 'SELECTED' : '',
-        action: () => {
-          if (selectedModeIdx === idx && menuFocusIdx === idx) {
-            startNewGame();
-          } else {
-            selectedModeIdx = idx;
-            menuFocusIdx = idx;
-            sidAudio.playTurn();
-            renderOverlay();
-          }
-        },
-      })),
-      {
-        label: 'COURSE',
-        val: getCourse().label,
-        action: () => {
-          selectedCourseIdx = (selectedCourseIdx + 1) % COURSES.length;
-          syncDefaultRouteForCourse();
-          sidAudio.playTurn();
-          previewSelectedCourse();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'ROUTE',
-        val: getRoute().label,
-        action: () => {
-          selectedRouteIdx = (selectedRouteIdx + 1) % ROUTES.length;
-          sidAudio.playTurn();
-          previewSelectedCourse();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'COMPUTER PILOT',
-        val: getPilotSkill().label,
-        action: () => {
-          selectedPilotIdx = (selectedPilotIdx + 1) % PILOT_SKILLS.length;
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'VARIO MODE',
-        val: varioMode ? 'ON (AUDIO ONLY)' : 'OFF',
-        action: () => {
-          varioMode = !varioMode;
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'DIFFICULTY',
-        val: diff.label,
-        action: () => {
-          selectedDiffIdx = (selectedDiffIdx + 1) % DIFFICULTIES.length;
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'WIND',
-        val: getWindLevel().label,
-        action: () => {
-          selectedWindIdx = (selectedWindIdx + 1) % WIND_LEVELS.length;
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'SERIES',
-        val: endlessMode ? 'ENDLESS' : '3-RACE',
-        action: () => {
-          endlessMode = !endlessMode;
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'CONTROLS',
-        val: controlMode === 'set' ? 'SET SPEED' : 'CLASSIC',
-        action: () => {
-          toggleControlMode();
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-      {
-        label: 'PITCH',
-        val: invertedPitch ? 'INVERTED (↑ DIVE)' : 'STANDARD (↓ DIVE)',
-        action: () => {
-          toggleInvertedPitch();
-          sidAudio.playTurn();
-          renderOverlay();
-        },
-      },
-    ];
+    const items = getTitleMenuItems();
+    if (menuFocusIdx >= items.length) menuFocusIdx = 0;
 
-    rows.forEach((row, idx) => {
+    const grid = document.createElement('div');
+    grid.className = 'menu-grid';
+
+    const leftCol = document.createElement('div');
+    leftCol.className = 'menu-col';
+    const leftTitle = document.createElement('div');
+    leftTitle.className = 'menu-col-title';
+    leftTitle.textContent = 'FLIGHT SETUP';
+    leftCol.appendChild(leftTitle);
+
+    const rightCol = document.createElement('div');
+    rightCol.className = 'menu-col';
+    const rightTitle = document.createElement('div');
+    rightTitle.className = 'menu-col-title';
+    rightTitle.textContent = 'CONDITIONS & CONTROLS';
+    rightCol.appendChild(rightTitle);
+
+    items.forEach((row, idx) => {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `menu-row${idx === menuFocusIdx ? ' is-focused' : ''}`;
@@ -470,10 +553,16 @@ function renderOverlay() {
       el.addEventListener('click', () => {
         sidAudio.ensureContext();
         menuFocusIdx = idx;
-        row.action();
+        if (row.onClick) row.onClick();
+        else if (row.onChange) row.onChange(1);
       });
-      overlayBody.appendChild(el);
+      if (row.col === 'left') leftCol.appendChild(el);
+      else rightCol.appendChild(el);
     });
+
+    grid.appendChild(leftCol);
+    grid.appendChild(rightCol);
+    overlayBody.appendChild(grid);
 
     const cta = document.createElement('button');
     cta.type = 'button';
@@ -484,7 +573,7 @@ function renderOverlay() {
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
-    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · ? PILOT GUIDE';
+    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE';
     overlayBody.appendChild(hint);
   } else if (state === 'paused') {
     overlayTitle.textContent = 'PAUSED';
@@ -1416,7 +1505,7 @@ function tapSetSpeed(dir) {
 window.addEventListener('keydown', (e) => {
   if ((netDialog && netDialog.open) || (guideDialog && guideDialog.open)) return;
 
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Tab'].includes(e.key)) {
     e.preventDefault();
   }
   if (e.repeat && state !== 'title') return;
@@ -1424,49 +1513,37 @@ window.addEventListener('keydown', (e) => {
   sidAudio.ensureContext();
 
   if (state === 'title') {
-    const totalRows = GAME_MODES.length + 9;
+    const items = getTitleMenuItems();
+    const totalRows = items.length;
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
       menuFocusIdx = (menuFocusIdx - 1 + totalRows) % totalRows;
-      if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
+      if (items[menuFocusIdx]?.isMode) selectedModeIdx = items[menuFocusIdx].modeIdx;
       sidAudio.playTurn();
       renderOverlay();
       return;
     }
     if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
       menuFocusIdx = (menuFocusIdx + 1) % totalRows;
-      if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
+      if (items[menuFocusIdx]?.isMode) selectedModeIdx = items[menuFocusIdx].modeIdx;
       sidAudio.playTurn();
       renderOverlay();
       return;
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const dir = e.key === 'ArrowRight' ? 1 : -1;
-      const mLen = GAME_MODES.length;
-      if (menuFocusIdx === mLen) {
-        selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
-        syncDefaultRouteForCourse();
-        previewSelectedCourse();
-      } else if (menuFocusIdx === mLen + 1) {
-        selectedRouteIdx = (selectedRouteIdx + dir + ROUTES.length) % ROUTES.length;
-        previewSelectedCourse();
-      } else if (menuFocusIdx === mLen + 2) {
-        selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
-      } else if (menuFocusIdx === mLen + 3) varioMode = !varioMode;
-      else if (menuFocusIdx === mLen + 4) {
-        selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
-      } else if (menuFocusIdx === mLen + 5) {
-        selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
-      } else if (menuFocusIdx === mLen + 6) endlessMode = !endlessMode;
-      else if (menuFocusIdx === mLen + 7) toggleControlMode();
-      else if (menuFocusIdx === mLen + 8) toggleInvertedPitch();
-      sidAudio.playTurn();
-      renderOverlay();
+      const focused = items[menuFocusIdx];
+      if (focused?.onChange) focused.onChange(dir);
       return;
     }
     if (e.key === ' ' || e.key === 'Enter') {
       startNewGame();
       return;
     }
+  }
+
+  if (e.key === 'Tab') {
+    toggleMiniMap();
+    return;
   }
 
   const k = e.key.toLowerCase();
@@ -1561,6 +1638,7 @@ btnPause.addEventListener('click', togglePause);
 btnMenu.addEventListener('click', requestReturnToMenu);
 btnWing.addEventListener('click', toggleWingType);
 btnCam.addEventListener('click', toggleCameraMode);
+if (btnMap) btnMap.addEventListener('click', toggleMiniMap);
 btnUnits.addEventListener('click', toggleSpeedUnits);
 if (btnSpeed) btnSpeed.addEventListener('click', cycleSimSpeed);
 if (btnFull) btnFull.addEventListener('click', toggleFullScreen);
@@ -1638,38 +1716,20 @@ function handleGamepadActions(gp) {
   if ((netDialog && netDialog.open) || (guideDialog && guideDialog.open)) return;
 
   if (state === 'title') {
-    const totalRows = GAME_MODES.length + 9;
+    const items = getTitleMenuItems();
+    const totalRows = items.length;
     if (gp.navY !== 0) {
       sidAudio.ensureContext();
       menuFocusIdx = (menuFocusIdx + gp.navY + totalRows) % totalRows;
-      if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
+      if (items[menuFocusIdx]?.isMode) selectedModeIdx = items[menuFocusIdx].modeIdx;
       sidAudio.playTurn();
       renderOverlay();
       return;
     }
     if (gp.navX !== 0) {
       sidAudio.ensureContext();
-      const dir = gp.navX;
-      const mLen = GAME_MODES.length;
-      if (menuFocusIdx === mLen) {
-        selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
-        syncDefaultRouteForCourse();
-        previewSelectedCourse();
-      } else if (menuFocusIdx === mLen + 1) {
-        selectedRouteIdx = (selectedRouteIdx + dir + ROUTES.length) % ROUTES.length;
-        previewSelectedCourse();
-      } else if (menuFocusIdx === mLen + 2) {
-        selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
-      } else if (menuFocusIdx === mLen + 3) varioMode = !varioMode;
-      else if (menuFocusIdx === mLen + 4) {
-        selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
-      } else if (menuFocusIdx === mLen + 5) {
-        selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
-      } else if (menuFocusIdx === mLen + 6) endlessMode = !endlessMode;
-      else if (menuFocusIdx === mLen + 7) toggleControlMode();
-      else if (menuFocusIdx === mLen + 8) toggleInvertedPitch();
-      sidAudio.playTurn();
-      renderOverlay();
+      const focused = items[menuFocusIdx];
+      if (focused?.onChange) focused.onChange(gp.navX);
       return;
     }
     if (gp.confirm || gp.pause) {
@@ -1774,6 +1834,7 @@ function loop(now) {
     invertedPitch,
     speedUnits,
     simSpeed: getSimSpeed(),
+    showMiniMap,
     difficulty: getDifficulty(),
     bannerMsg,
     bannerTimer,

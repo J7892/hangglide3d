@@ -67,6 +67,7 @@ export class FlightHud {
       invertedPitch,
       speedUnits,
       simSpeed,
+      showMiniMap,
       difficulty,
       bannerMsg,
       bannerTimer,
@@ -555,6 +556,16 @@ export class FlightHud {
       ctx.fillText(bannerMsg, W * 0.5, H * 0.32);
     }
 
+    // XCSoar-style Thermal Centering Assistant (fades in when circling)
+    if (flying && racer.thermalAssistAlpha > 0.04) {
+      this.drawThermalAssistant(ctx, W, H, level, racer);
+    }
+
+    // Top-down Mini XC Map & Breadcrumb Track (Tab / MAP button)
+    if (showMiniMap) {
+      this.drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind);
+    }
+
     // Live WGS84 GPS coordinates pill at bottom-left on real-world sites
     if (level.realSite?.meta) {
       const gps = worldToLatLon(racer.x, racer.z, level.realSite.meta);
@@ -582,6 +593,265 @@ export class FlightHud {
       ctx.fillStyle = 'rgba(235, 235, 235, 0.75)';
       ctx.fillText(level.attribution, W - 12, H - 8);
     }
+  }
+
+  drawThermalAssistant(ctx, W, H, level, racer) {
+    const alpha = Math.max(0, Math.min(1, racer.thermalAssistAlpha));
+    const r = 52;
+    const cx = 14 + r + 4;
+    const cy = H - (level.realSite ? 40 : 20) - r;
+    const radarRange = level.realSite ? 320 : 175;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Translucent dark radar disc
+    ctx.fillStyle = 'rgba(12, 16, 26, 0.72)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(103, 182, 189, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Inner range ring & crosshairs
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
+    ctx.moveTo(cx - r, cy);
+    ctx.lineTo(cx + r, cy);
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx, cy + r);
+    ctx.stroke();
+
+    // Rotate samples into heading-up frame (forward = -Y on canvas, right = +X on canvas)
+    const fx = -Math.sin(racer.yaw);
+    const fz = -Math.cos(racer.yaw);
+    const rx = Math.cos(racer.yaw);
+    const rz = -Math.sin(racer.yaw);
+
+    let sumW = 0;
+    let coreRight = 0;
+    let coreFwd = 0;
+
+    for (const s of racer.varioSamples || []) {
+      const dx = s.x - racer.x;
+      const dz = s.z - racer.z;
+      const right = dx * rx + dz * rz;
+      const fwd = dx * fx + dz * fz;
+      const sx = cx + (right / radarRange) * (r - 6);
+      const sy = cy - (fwd / radarRange) * (r - 6);
+      if (Math.hypot(sx - cx, sy - cy) > r - 4) continue;
+
+      let col = 'rgba(159, 159, 159, 0.5)';
+      let dotR = 2.2;
+      if (s.vy >= 3.0) {
+        col = '#94e089';
+        dotR = 4.2;
+      } else if (s.vy >= 0.8) {
+        col = '#bfce72';
+        dotR = 3.2;
+      } else if (s.vy <= -2.8) {
+        col = 'rgba(224, 72, 56, 0.65)';
+        dotR = 2.4;
+      }
+
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (s.vy > 0.8) {
+        const w = s.vy * s.vy;
+        sumW += w;
+        coreRight += right * w;
+        coreFwd += fwd * w;
+      }
+    }
+
+    // Estimated thermal core ring (from pilot's own lift history)
+    if (sumW > 0) {
+      const estX = cx + (coreRight / sumW / radarRange) * (r - 6);
+      const estY = cy - (coreFwd / sumW / radarRange) * (r - 6);
+      if (Math.hypot(estX - cx, estY - cy) <= r - 8) {
+        ctx.strokeStyle = '#94e089';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(estX, estY, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // Glider nose triangle at center pointing up
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 6);
+    ctx.lineTo(cx - 5, cy + 4);
+    ctx.lineTo(cx + 5, cy + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.font = '700 9px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#67b6bd';
+    ctx.fillText('THERMAL ASSIST', cx, cy - r - 5);
+    ctx.restore();
+  }
+
+  drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind) {
+    const size = 150;
+    const mx = W - size - 14;
+    const my = H - size - 26;
+
+    // Determine map world bounds (1:1 aspect ratio framing launch, pylons, and glider)
+    const lx = level.realSite ? level.launchX : 0;
+    const lz = level.realSite ? level.launchZ : 0;
+    let minX = Math.min(lx, racer.x, level.pylonX, level.finishX);
+    let maxX = Math.max(lx, racer.x, level.pylonX, level.finishX);
+    let minZ = Math.min(lz, racer.z, level.pylonZ, level.finishZ);
+    let maxZ = Math.max(lz, racer.z, level.pylonZ, level.finishZ);
+
+    if (level.realSite) {
+      const half = level.realSite.worldSpan * 0.42;
+      minX = Math.min(minX, -half * 0.5);
+      maxX = Math.max(maxX, half * 0.85);
+      minZ = Math.min(minZ, -half * 0.5);
+      maxZ = Math.max(maxZ, half * 0.85);
+    }
+
+    const span = Math.max(600, maxX - minX, maxZ - minZ) * 1.18;
+    const midX = (minX + maxX) * 0.5;
+    const midZ = (minZ + maxZ) * 0.5;
+    const toMapX = (wx) => mx + size * 0.5 + ((wx - midX) / span) * (size - 16);
+    const toMapY = (wz) => my + size * 0.5 + ((wz - midZ) / span) * (size - 16);
+
+    ctx.save();
+    this.drawPanelBox(ctx, mx, my, size, size);
+    ctx.beginPath();
+    ctx.rect(mx + 1, my + 1, size - 2, size - 2);
+    ctx.clip();
+
+    // Procedural lake bands on mini-map
+    if (level.lakes && level.lakes.length > 0) {
+      ctx.fillStyle = 'rgba(45, 147, 184, 0.38)';
+      for (const lake of level.lakes) {
+        const yTop = toMapY(-lake.d1);
+        const yBot = toMapY(-lake.d0);
+        ctx.fillRect(mx + 2, yTop, size - 4, Math.max(4, yBot - yTop));
+      }
+    }
+
+    // Course route line (dashed)
+    if (!level.freeFlight) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(toMapX(lx), toMapY(lz));
+      ctx.lineTo(toMapX(level.pylonX), toMapY(level.pylonZ));
+      if (!level.oneWay) ctx.lineTo(toMapX(level.finishX), toMapY(level.finishZ));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Breadcrumb flight track colored by climb/glide/sink
+    const track = racer.track || [];
+    if (track.length > 1) {
+      ctx.lineWidth = 2;
+      for (let i = 1; i < track.length; i++) {
+        const a = track[i - 1];
+        const b = track[i];
+        ctx.strokeStyle = b.vy >= 1.2 ? '#94e089' : b.vy <= -4.0 ? '#e04838' : '#67b6bd';
+        ctx.beginPath();
+        ctx.moveTo(toMapX(a.x), toMapY(a.z));
+        ctx.lineTo(toMapX(b.x), toMapY(b.z));
+        ctx.stroke();
+      }
+    }
+
+    // Launch marker (white square)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(toMapX(lx) - 3, toMapY(lz) - 3, 6, 6);
+
+    // Pylons / LZ markers
+    if (!level.freeFlight) {
+      ctx.strokeStyle = level.oneWay ? '#94e089' : '#67b6bd';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(toMapX(level.pylonX), toMapY(level.pylonZ), 5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (!level.oneWay) {
+        ctx.strokeStyle = '#94e089';
+        ctx.beginPath();
+        ctx.arc(toMapX(level.finishX), toMapY(level.finishZ), 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (level.realSite) {
+      // Show official LZ circle even in Free Flight
+      ctx.strokeStyle = '#94e089';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(toMapX(level.finishX), toMapY(level.finishZ), 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Opponent dot
+    if (showRemote && remoteRacer && remoteRacer.state !== 'crashed') {
+      ctx.fillStyle = '#bfce72';
+      ctx.beginPath();
+      ctx.arc(toMapX(remoteRacer.x), toMapY(remoteRacer.z), 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player directional glider chevron
+    const px = toMapX(racer.x);
+    const py = toMapY(racer.z);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-racer.yaw);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(-4.5, 4.5);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(4.5, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // North indicator & wind arrow inside corner
+    ctx.font = '700 9px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#bfce72';
+    ctx.fillText('N', mx + 6, my + 12);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#9f9f9f';
+    ctx.fillText('XC MAP (TAB)', mx + size - 6, my + 12);
+
+    if (wind && Math.hypot(wind.wx, wind.wz) > 0.5) {
+      const wx = mx + 14;
+      const wy = my + size - 14;
+      const wAng = Math.atan2(wind.wx, -wind.wz);
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(wAng);
+      ctx.strokeStyle = '#67b6bd';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.lineTo(0, -6);
+      ctx.lineTo(-3, -2);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(3, -2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   drawPanelBox(ctx, x, y, w, h) {

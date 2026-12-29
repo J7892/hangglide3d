@@ -167,6 +167,41 @@ button[aria-pressed="true"] {
   display: none;
 }
 
+.overlay-card.is-menu {
+  width: min(94vw, 740px);
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  text-align: left;
+  margin-bottom: 6px;
+}
+
+.menu-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.menu-col-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--c64-cyan);
+  border-bottom: 1px solid rgba(120, 105, 196, 0.35);
+  padding-bottom: 3px;
+  margin-bottom: 2px;
+}
+
+@media (max-width: 640px) {
+  .menu-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
 .overlay-card.is-bottom {
   top: auto;
   bottom: 18px;
