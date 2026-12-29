@@ -40,14 +40,22 @@ export async function loadRealSite(siteId) {
     heightGrid[i] = ((r * 256 + g) / 65535) * maxH;
   }
 
+  const satelliteUrl = `${base}/satellite.jpg`;
   const packed = {
     id: siteId,
     meta,
     size,
     heightGrid,
     worldSpan: meta.worldSpan || 3200,
-    satelliteUrl: `${base}/satellite.jpg`,
+    satelliteUrl,
+    satelliteImage: null,
   };
+  // Preload satellite image for 2D Mini XC Map backdrop (shares browser cache with Three.js texture)
+  loadImage(satelliteUrl)
+    .then((img) => {
+      packed.satelliteImage = img;
+    })
+    .catch(() => {});
   siteCache.set(siteId, packed);
   return packed;
 }

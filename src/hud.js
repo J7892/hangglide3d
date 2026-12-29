@@ -731,7 +731,7 @@ export class FlightHud {
   }
 
   drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind) {
-    const size = 150;
+    const size = level.realSite ? 168 : 150;
     const mx = W - size - 14;
     const my = H - size - 26;
 
@@ -786,6 +786,23 @@ export class FlightHud {
     ctx.rect(mx + 1, my + 1, size - 2, size - 2);
     ctx.clip();
 
+    // Real-world satellite imagery backdrop clipped and aligned 1:1 to world bounds
+    const satImg = level.realSite?.satelliteImage;
+    if (satImg && satImg.complete && satImg.naturalWidth > 0) {
+      const halfWorld = level.realSite.worldSpan * 0.5;
+      const sx0 = toMapX(-halfWorld);
+      const sy0 = toMapY(-halfWorld);
+      const sw = toMapX(halfWorld) - sx0;
+      const sh = toMapY(halfWorld) - sy0;
+      ctx.save();
+      ctx.globalAlpha = 0.84;
+      ctx.drawImage(satImg, sx0, sy0, sw, sh);
+      ctx.restore();
+      // Subtle dark scrim so waypoints, route & climb/sink track stay crisp over bright ridges
+      ctx.fillStyle = 'rgba(8, 12, 22, 0.28)';
+      ctx.fillRect(mx + 1, my + 1, size - 2, size - 2);
+    }
+
     // Procedural lake bands on mini-map
     if (level.lakes && level.lakes.length > 0) {
       ctx.fillStyle = 'rgba(45, 147, 184, 0.38)';
@@ -798,8 +815,8 @@ export class FlightHud {
 
     // Course route line (dashed)
     if (!level.freeFlight) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = satImg ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.26)';
+      ctx.lineWidth = satImg ? 1.4 : 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(toMapX(lx), toMapY(lz));
@@ -815,6 +832,17 @@ export class FlightHud {
     // Breadcrumb flight track colored by climb/glide/sink
     const track = racer.track || [];
     if (track.length > 1) {
+      if (satImg) {
+        // Dark halo behind track so it stands out cleanly over satellite terrain
+        ctx.strokeStyle = 'rgba(8, 12, 20, 0.72)';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(toMapX(track[0].x), toMapY(track[0].z));
+        for (let i = 1; i < track.length; i++) {
+          ctx.lineTo(toMapX(track[i].x), toMapY(track[i].z));
+        }
+        ctx.stroke();
+      }
       ctx.lineWidth = 2;
       for (let i = 1; i < track.length; i++) {
         const a = track[i - 1];
@@ -885,13 +913,17 @@ export class FlightHud {
     ctx.fill();
     ctx.restore();
 
-    // North indicator & wind arrow inside corner
+    // North indicator & wind arrow inside corner (with top banner scrim over satellite map)
+    if (satImg) {
+      ctx.fillStyle = 'rgba(10, 14, 24, 0.62)';
+      ctx.fillRect(mx + 1, my + 1, size - 2, 16);
+    }
     ctx.font = '700 9px ui-monospace, monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#bfce72';
     ctx.fillText('N', mx + 6, my + 12);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#9f9f9f';
+    ctx.fillStyle = satImg ? '#d2dae6' : '#9f9f9f';
     ctx.fillText('XC MAP (TAB)', mx + size - 6, my + 12);
 
     if (wind && Math.hypot(wind.wx, wind.wz) > 0.5) {

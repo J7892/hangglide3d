@@ -681,6 +681,97 @@ export function clearOfSinkZone(tx, tz, radius, level) {
   return true;
 }
 
+/**
+ * Score how strong a thermal trigger a real-world DEM point (x, z) is:
+ * favors sun-facing slopes (S/SW at midday, W/SW at golden hour) and convex ridge crests/spurs.
+ */
+export function scoreRealThermalSpot(x, z, level) {
+  if (!level?.realSite?.heightGrid) return { score: 1, strengthMult: 1 };
+  if (isPointOverWater(level, x, z, 55)) return { score: -1, strengthMult: 0 };
+
+  const h0 = sampleTerrainHeight(x, z, level);
+  const eps = 90;
+  const dhdx = (sampleTerrainHeight(x + eps, z, level) - sampleTerrainHeight(x - eps, z, level)) / (2 * eps);
+  const dhdz = (sampleTerrainHeight(x, z + eps, level) - sampleTerrainHeight(x, z - eps, level)) / (2 * eps);
+
+  // Outward terrain surface normal (-dhdx, 1, -dhdz) normalized
+  const nLen = Math.hypot(dhdx, 1, dhdz) || 1;
+  const nx = -dhdx / nLen;
+  const ny = 1 / nLen;
+  const nz = -dhdz / nLen;
+
+  // Northern-hemisphere solar heating vector (+Z = South, -X = West, +Y = Up)
+  // Midday heats S/SW slopes; Golden Hour hits W/SW faces (like Mount 7 & Forclaz)
+  const isGolden = level.timeOfDay === 'golden';
+  const sunX = isGolden ? -0.78 : -0.28;
+  const sunY = isGolden ? 0.34 : 0.72;
+  const sunZ = isGolden ? 0.52 : 0.63;
+  const sunDot = Math.max(0, nx * sunX + ny * sunY + nz * sunZ);
+
+  // Convex ridge crests / spurs release thermals far more reliably than shaded gullies
+  const r = 220;
+  const avgNeighbors =
+    (sampleTerrainHeight(x + r, z, level) +
+      sampleTerrainHeight(x - r, z, level) +
+      sampleTerrainHeight(x, z + r, level) +
+      sampleTerrainHeight(x, z - r, level)) *
+    0.25;
+  const convexity = h0 - avgNeighbors;
+  const slopeMag = Math.hypot(dhdx, dhdz);
+
+  const score =
+    sunDot * 1.45 +
+    Math.min(0.6, slopeMag * 1.1) +
+    Math.max(-0.3, Math.min(0.7, convexity / 65));
+  const strengthMult = Math.max(0.88, Math.min(1.24, 0.85 + score * 0.16));
+  return { score, strengthMult };
+}
+
+/**
+ * Sample candidate points in a sector around (centerX, centerZ), biased along (fwdX, fwdZ),
+ * and return the best sun-facing / ridge-crest thermal trigger clear of water, sink, and existing thermals.
+ */
+export function pickBestRealThermalSpot(
+  level,
+  centerX,
+  centerZ,
+  {
+    minR = 650,
+    maxR = 4000,
+    fwdX = 0,
+    fwdZ = 0,
+    fwdBias = 900,
+    samples = 10,
+    radius = 210,
+    minSpacing = 480,
+  } = {}
+) {
+  const b = level.bounds;
+  const pad = 450;
+  const minX = b ? b.minX + pad : centerX - maxR;
+  const maxX = b ? b.maxX - pad : centerX + maxR;
+  const minZ = b ? b.minZ + pad : centerZ - maxR;
+  const maxZ = b ? b.maxZ - pad : centerZ + maxR;
+
+  let best = null;
+  for (let i = 0; i < samples; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = minR + Math.sqrt(Math.random()) * Math.max(100, maxR - minR);
+    const cx = Math.max(minX, Math.min(maxX, centerX + fwdX * fwdBias + Math.cos(ang) * dist));
+    const cz = Math.max(minZ, Math.min(maxZ, centerZ + fwdZ * fwdBias + Math.sin(ang) * dist));
+
+    if (!clearOfSinkZone(cx, cz, radius, level)) continue;
+    if (level.thermals.some((th) => Math.hypot(th.x - cx, th.z - cz) < minSpacing)) continue;
+
+    const evalSpot = scoreRealThermalSpot(cx, cz, level);
+    if (evalSpot.score <= 0) continue;
+    if (!best || evalSpot.score > best.score) {
+      best = { x: cx, z: cz, score: evalSpot.score, strengthMult: evalSpot.strengthMult };
+    }
+  }
+  return best;
+}
+
 export function buildLevel(
   levelIndex,
   diff = DIFFICULTIES[1],
@@ -971,11 +1062,42 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     }
 
     const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
-    for (const c of level.clouds) {
+    // 1) Seed half of initial thermals on best sunny ridge triggers near launch & along active corridor
+    const localTarget = Math.min(targetCount, Math.max(6, Math.round(targetCount * 0.55)));
+    const fx = -Math.sin(level.launchYaw || 0);
+    const fz = -Math.cos(level.launchYaw || 0);
+    for (let i = 0; i < localTarget && level.thermals.length < localTarget; i++) {
+      // Alternate between launch/ridge sector and mid-corridor toward TP1/LZ
+      const anchorX = i % 2 === 0 ? level.launchX : (level.launchX + level.pylonX) * 0.5;
+      const anchorZ = i % 2 === 0 ? level.launchZ : (level.launchZ + level.pylonZ) * 0.5;
+      const spot = pickBestRealThermalSpot(level, anchorX, anchorZ, {
+        minR: 550,
+        maxR: 4400,
+        fwdX: fx,
+        fwdZ: fz,
+        fwdBias: i % 2 === 0 ? 900 : 0,
+        samples: 12,
+        radius: 210,
+        minSpacing: 620,
+      });
+      if (spot) {
+        level.thermals.push(createThermalAt(spot.x, spot.z, level, 12.2 * spot.strengthMult * tMult, 210, true));
+      }
+    }
+
+    // 2) Fill remaining initial thermals under best sun-exposed valley clouds
+    const scoredClouds = level.clouds
+      .filter((c) => !isPointOverWater(level, c.x, c.z, 50))
+      .map((c) => ({ c, evalSpot: scoreRealThermalSpot(c.x, c.z, level) }))
+      .filter((item) => item.evalSpot.score > 0)
+      .sort((a, b) => b.evalSpot.score - a.evalSpot.score);
+
+    for (const { c, evalSpot } of scoredClouds) {
       if (level.thermals.length >= targetCount) break;
-      if (isPointOverWater(level, c.x, c.z, 45)) continue;
       if (!clearOfSinkZone(c.x, c.z, 210, level)) continue;
-      level.thermals.push(createThermalAt(c.x, c.z, level, (c.isStorm ? 16.0 : 12.0) * tMult, 210, true));
+      if (level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 550)) continue;
+      const baseStr = c.isStorm ? 16.0 : 12.0 * evalSpot.strengthMult;
+      level.thermals.push(createThermalAt(c.x, c.z, level, baseStr * tMult, 210, true));
     }
     return;
   }

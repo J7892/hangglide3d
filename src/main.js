@@ -18,7 +18,9 @@ import {
   getWindAt,
   isOverWater,
   isPointOverWater,
+  pickBestRealThermalSpot,
   sampleTerrainHeight,
+  scoreRealThermalSpot,
   seedHazardsAndThermals,
 } from './world.js';
 import {
@@ -1077,40 +1079,108 @@ function updateThermalsAndHazards(dt) {
   const rate = level.thermalRate || 1;
   thermalSpawnTimer -= dt * rate;
   if (thermalSpawnTimer <= 0 && level.thermals.length < maxTh) {
-    const usableMinZ = level.bounds ? level.bounds.minZ * 0.72 : level.pylonZ + 70;
-    const usableMaxZ = level.bounds ? level.bounds.maxZ * 0.72 : -110;
-    const xSpan = level.bounds ? level.bounds.maxX * 1.44 : 380;
     let spawnX = null;
     let spawnZ = null;
     let strength = 11.5;
     let radius = level.realSite ? 210 : 78;
 
-    if (Math.random() < 0.75) {
-      const openClouds = level.clouds.filter(
-        (c) =>
-          c.z <= usableMaxZ &&
-          c.z >= usableMinZ &&
-          !isPointOverWater(level, c.x, c.z, 45) &&
-          (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
-          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < (level.realSite ? 300 : 85))
-      );
-      if (openClouds.length > 0) {
-        const picked = openClouds[Math.floor(Math.random() * openClouds.length)];
-        radius = level.realSite ? (picked.isStorm ? 250 : 210) : picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
-        strength = picked.isStorm ? 16.5 : picked.inStreet ? 13.0 : 11.5;
-        if (clearOfSinkZone(picked.x, picked.z, radius, level)) {
-          spawnX = picked.x;
-          spawnZ = picked.z;
+    if (level.realSite) {
+      // Sector-aware & sun-facing thermal spawning around active glider(s) on large real-world sites
+      const dualActive =
+        (gameMode === 'net_2p' || gameMode === '1p_pilot') && racer2.state === 'flying';
+      const ref = dualActive && Math.random() < 0.35 ? racer2 : getLocalRacer();
+      const fwdX = -Math.sin(ref.yaw || 0);
+      const fwdZ = -Math.cos(ref.yaw || 0);
+      const wantLocalSector = Math.random() < 0.78;
+      const sectorR = 4400;
+
+      // 1) Try eligible clouds (in local sector first, scored by sunny slope/ridge exposure)
+      if (Math.random() < 0.62) {
+        const openClouds = level.clouds.filter(
+          (c) =>
+            !isPointOverWater(level, c.x, c.z, 50) &&
+            (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.55) &&
+            (!wantLocalSector || Math.hypot(c.x - ref.x, c.z - ref.z) <= sectorR) &&
+            !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 480)
+        );
+        if (openClouds.length > 0) {
+          let bestCloud = null;
+          let bestWeight = -Infinity;
+          for (const c of openClouds) {
+            const evalSpot = scoreRealThermalSpot(c.x, c.z, level);
+            if (evalSpot.score <= 0) continue;
+            const dx = c.x - ref.x;
+            const dz = c.z - ref.z;
+            const dist = Math.hypot(dx, dz) || 1;
+            const aheadBonus = ((dx * fwdX + dz * fwdZ) / dist) * 0.45;
+            const w = evalSpot.score + aheadBonus + Math.random() * 0.35;
+            if (w > bestWeight) {
+              bestWeight = w;
+              bestCloud = { c, evalSpot };
+            }
+          }
+          if (bestCloud) {
+            const { c, evalSpot } = bestCloud;
+            radius = c.isStorm ? 250 : 210;
+            strength = c.isStorm ? 16.5 : (c.inStreet ? 13.0 : 11.8) * evalSpot.strengthMult;
+            if (clearOfSinkZone(c.x, c.z, radius, level)) {
+              spawnX = c.x;
+              spawnZ = c.z;
+            }
+          }
         }
       }
-    }
 
-    if (spawnX == null) {
-      const rx = (Math.random() - 0.5) * xSpan;
-      const rz = usableMinZ + Math.random() * (usableMaxZ - usableMinZ);
-      if (clearOfSinkZone(rx, rz, radius, level)) {
-        spawnX = rx;
-        spawnZ = rz;
+      // 2) Otherwise pick the best sunny slope / ridge crest trigger within ~4 km ahead of the glider
+      if (spawnX == null) {
+        const spot = pickBestRealThermalSpot(level, ref.x, ref.z, {
+          minR: 650,
+          maxR: wantLocalSector ? 3900 : level.realSite.worldSpan * 0.42,
+          fwdX,
+          fwdZ,
+          fwdBias: wantLocalSector ? 950 : 0,
+          samples: 10,
+          radius,
+          minSpacing: 520,
+        });
+        if (spot) {
+          spawnX = spot.x;
+          spawnZ = spot.z;
+          strength = 12.0 * spot.strengthMult;
+        }
+      }
+    } else {
+      const usableMinZ = level.pylonZ + 70;
+      const usableMaxZ = -110;
+      const xSpan = 380;
+
+      if (Math.random() < 0.75) {
+        const openClouds = level.clouds.filter(
+          (c) =>
+            c.z <= usableMaxZ &&
+            c.z >= usableMinZ &&
+            !isPointOverWater(level, c.x, c.z, 45) &&
+            (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
+            !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 85)
+        );
+        if (openClouds.length > 0) {
+          const picked = openClouds[Math.floor(Math.random() * openClouds.length)];
+          radius = picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
+          strength = picked.isStorm ? 16.5 : picked.inStreet ? 13.0 : 11.5;
+          if (clearOfSinkZone(picked.x, picked.z, radius, level)) {
+            spawnX = picked.x;
+            spawnZ = picked.z;
+          }
+        }
+      }
+
+      if (spawnX == null) {
+        const rx = (Math.random() - 0.5) * xSpan;
+        const rz = usableMinZ + Math.random() * (usableMaxZ - usableMinZ);
+        if (clearOfSinkZone(rx, rz, radius, level)) {
+          spawnX = rx;
+          spawnZ = rz;
+        }
       }
     }
 
@@ -1125,6 +1195,7 @@ function updateThermalsAndHazards(dt) {
     thermalSpawnTimer = diff.thermalIntervalMin + Math.random() * 2.5;
   }
 
+  const dualFlyers = gameMode === 'net_2p' || gameMode === '1p_pilot';
   for (let i = level.thermals.length - 1; i >= 0; i--) {
     const th = level.thermals[i];
     if (!th.visible) {
@@ -1136,7 +1207,15 @@ function updateThermalsAndHazards(dt) {
       th.z += level.windZ * 0.55 * dt;
       if (isPointOverWater(level, th.x, th.z, 0)) th.life = Math.min(th.life, 1.0);
       th.bottomY = sampleTerrainHeight(th.x, th.z, level);
-      th.life -= dt;
+
+      // On expansive real sites, recycle distant thermals faster so fresh lift populates the pilot's active valley sector
+      let decayMult = 1;
+      if (level.realSite && th.life < 500) {
+        const d1 = Math.hypot(th.x - glider.x, th.z - glider.z);
+        const d2 = dualFlyers ? Math.hypot(th.x - racer2.x, th.z - racer2.z) : Infinity;
+        if (Math.min(d1, d2) > 6800) decayMult = 4.0;
+      }
+      th.life -= dt * decayMult;
       if (th.life <= 0) level.thermals.splice(i, 1);
     }
   }
