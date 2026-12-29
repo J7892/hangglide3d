@@ -2,8 +2,8 @@
 // Primary transport: Cloudflare Workers WebSocket Room Relay (works across internet NATs & firewalls)
 // Fallback transport: PeerJS WebRTC (used automatically until RELAY_URL is set)
 
-// Paste your deployed Cloudflare Worker URL here (e.g. 'https://xc-sky-race-3d-relay.yourname.workers.dev')
-const RELAY_URL = '';
+// Deployed Cloudflare Worker WebSocket room relay
+const RELAY_URL = 'https://xc-sky-race-3d-relay.jdkeller.workers.dev';
 
 const ROOM_PREFIX = 'hangglide-3d-';
 const PEER_CONFIG = {
