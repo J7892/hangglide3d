@@ -1558,8 +1558,21 @@ if (touchAction) {
   });
 }
 
-// Initial Menu Render
+// Initial Menu Render & Title Music Unlock
 renderOverlay();
+
+const unlockTitleAudio = () => {
+  sidAudio.ensureContext();
+  if (state === 'title') {
+    sidAudio.startTitleMusic();
+  }
+  if (sidAudio.ctx && sidAudio.ctx.state === 'running') {
+    window.removeEventListener('pointerdown', unlockTitleAudio);
+    window.removeEventListener('keydown', unlockTitleAudio);
+  }
+};
+window.addEventListener('pointerdown', unlockTitleAudio, { passive: true });
+window.addEventListener('keydown', unlockTitleAudio, { passive: true });
 
 // Fixed-timestep animation loop
 const MAX_SUB_DT = 1 / 120;

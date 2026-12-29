@@ -206,9 +206,12 @@ class FlightAudio {
     this.musicStep = 0;
 
     const playPadChord = () => {
-      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+      if (this.muted || !this.ctx) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       const chord = chords[this.musicStep % chords.length];
-      const now = this.ctx.currentTime;
+      const now = this.ctx.currentTime + 0.02;
       const dur = 3.4;
 
       // Low-pass filter for warm, silky modern pad tone
