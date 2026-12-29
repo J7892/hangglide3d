@@ -399,17 +399,59 @@ kbd {
   display: none;
 }
 
+.mobile-hud-actions {
+  display: none;
+}
+
 .touch-controls {
   display: none;
 }
 
 @media (pointer: coarse), (max-width: 760px) {
-  #btn-touch-mode {
-    display: inline-block;
+  .top-bar {
+    display: none;
   }
 
   .bottom-bar {
     display: none;
+  }
+
+  .mobile-hud-actions {
+    display: flex;
+    position: absolute;
+    top: max(46px, calc(env(safe-area-inset-top) + 42px));
+    left: 50%;
+    transform: translateX(-50%);
+    gap: 10px;
+    z-index: 16;
+    pointer-events: auto;
+  }
+
+  .mobile-fab {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 1.05rem;
+    line-height: 1;
+    background: rgba(16, 20, 34, 0.74);
+    border: 1.5px solid rgba(120, 105, 196, 0.85);
+    color: #f4eee2;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(4px);
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .mobile-fab[hidden] {
+    display: none;
+  }
+
+  .mobile-fab[aria-pressed="true"] {
+    background: rgba(64, 49, 141, 0.9);
+    border-color: var(--c64-focus);
+    color: var(--c64-focus);
   }
 
   .touch-controls {
@@ -554,36 +596,39 @@ kbd {
   }
 }
 
-/* Compact single-row scrollable toolbar on landscape phones / installed PWA for maximum sky view */
-@media (pointer: coarse) and (max-height: 540px) {
-  .top-bar {
-    flex-wrap: nowrap;
-    padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left));
-    gap: 6px;
-  }
+.mobile-drawer {
+  width: min(92vw, 440px);
+}
 
-  .brand-badge {
-    display: none;
-  }
+.mobile-drawer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
 
-  .toolbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    width: 100%;
-    gap: 5px;
-  }
+.mobile-drawer-grid button {
+  min-height: 44px;
+  font-size: 0.78rem;
+  padding: 8px 10px;
+}
 
-  .toolbar::-webkit-scrollbar {
-    display: none;
-  }
+.mobile-drawer-footer {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
 
-  .toolbar button {
-    flex: 0 0 auto;
-    padding: 3px 8px;
-    min-height: 26px;
-    font-size: 0.68rem;
-  }
+.mobile-drawer-footer .mob-warn-btn {
+  flex: 1;
+  min-height: 44px;
+  border-color: #883932;
+  color: #f2b4ae;
+}
+
+.mobile-drawer-footer .overlay-cta {
+  flex: 1.3;
+  margin-top: 0;
+  min-height: 44px;
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {

@@ -54,6 +54,12 @@
         <div id="overlay-body" class="overlay-body"></div>
       </div>
 
+      <!-- Mobile Floating Quick Buttons (replaces cramped top bar on touch devices) -->
+      <div id="mobile-hud-actions" class="mobile-hud-actions" aria-label="Quick mobile controls">
+        <button id="mobile-btn-pause" type="button" class="mobile-fab" aria-label="Pause or Resume">⏸</button>
+        <button id="mobile-btn-menu" type="button" class="mobile-fab" aria-label="Options Menu">☰</button>
+      </div>
+
       <!-- Mobile Touch Controls (Virtual Analog Stick or Discrete Arrows) -->
       <div id="touch-controls" class="touch-controls touch-mode-stick" aria-label="Touch game controls">
         <div id="touch-stick-zone" class="touch-stick-zone" aria-label="Virtual Flight Stick">
@@ -89,6 +95,30 @@
       </ul>
     </footer>
   </div>
+
+  <!-- Mobile Quick Options Drawer -->
+  <dialog id="mobile-drawer" class="net-dialog mobile-drawer" aria-labelledby="mobile-drawer-title">
+    <div class="net-dialog-inner">
+      <div class="guide-header">
+        <h2 id="mobile-drawer-title">FLIGHT OPTIONS</h2>
+        <button id="mob-close-x" type="button" class="guide-close-x" aria-label="Close options">✕</button>
+      </div>
+      <div class="mobile-drawer-grid">
+        <button id="mob-cam" type="button">CAM: FPV</button>
+        <button id="mob-touch" type="button">TOUCH: STICK</button>
+        <button id="mob-map" type="button">MAP: ON</button>
+        <button id="mob-units" type="button">MPH</button>
+        <button id="mob-speed" type="button">SPD: 1x</button>
+        <button id="mob-wing" type="button">WING: HANG</button>
+        <button id="mob-sound" type="button">SOUND: ON</button>
+        <button id="mob-guide" type="button">PILOT GUIDE</button>
+      </div>
+      <div class="mobile-drawer-footer">
+        <button id="mob-main-menu" type="button" class="mob-warn-btn">MAIN MENU</button>
+        <button id="mob-resume" type="button" class="overlay-cta">DONE</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Network 2P Dialog -->
   <dialog id="net-dialog" class="net-dialog" aria-labelledby="net-dialog-title">

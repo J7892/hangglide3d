@@ -67,6 +67,21 @@ const touchDown = document.getElementById('touch-down');
 const touchTrim = document.getElementById('touch-trim');
 const touchAction = document.getElementById('touch-action');
 
+const mobileBtnPause = document.getElementById('mobile-btn-pause');
+const mobileBtnMenu = document.getElementById('mobile-btn-menu');
+const mobileDrawer = document.getElementById('mobile-drawer');
+const mobCloseX = document.getElementById('mob-close-x');
+const mobCam = document.getElementById('mob-cam');
+const mobTouch = document.getElementById('mob-touch');
+const mobMap = document.getElementById('mob-map');
+const mobUnits = document.getElementById('mob-units');
+const mobSpeed = document.getElementById('mob-speed');
+const mobWing = document.getElementById('mob-wing');
+const mobSound = document.getElementById('mob-sound');
+const mobGuide = document.getElementById('mob-guide');
+const mobMainMenu = document.getElementById('mob-main-menu');
+const mobResume = document.getElementById('mob-resume');
+
 const netDialog = document.getElementById('net-dialog');
 const btnNetHost = document.getElementById('btn-net-host');
 const btnNetJoin = document.getElementById('btn-net-join');
@@ -397,6 +412,37 @@ function syncToolbar() {
 
   btnSound.setAttribute('aria-pressed', String(sidAudio.muted));
   btnSound.textContent = sidAudio.muted ? 'SOUND: OFF' : 'SOUND: ON';
+
+  // Sync mobile Quick Options Drawer labels & pressed states
+  if (mobCam) {
+    mobCam.setAttribute('aria-pressed', String(renderer3d.cameraMode === 'chase'));
+    mobCam.textContent = renderer3d.cameraMode === 'chase' ? 'CAM: CHASE' : 'CAM: FPV';
+  }
+  if (mobTouch) {
+    const isArrows = touchControlMode === 'arrows';
+    mobTouch.setAttribute('aria-pressed', String(isArrows));
+    mobTouch.textContent = isArrows ? 'TOUCH: ARROWS' : 'TOUCH: STICK';
+  }
+  if (mobMap) {
+    mobMap.setAttribute('aria-pressed', String(showMiniMap));
+    mobMap.textContent = showMiniMap ? 'MAP: ON' : 'MAP: OFF';
+  }
+  if (mobUnits) {
+    mobUnits.textContent = speedUnits === 'kmh' ? 'UNITS: KM/H' : 'UNITS: MPH';
+  }
+  if (mobSpeed) {
+    const spd = getSimSpeed();
+    mobSpeed.setAttribute('aria-pressed', String(spd !== 1));
+    mobSpeed.textContent = `SPD: ${spd}x`;
+  }
+  if (mobWing) {
+    mobWing.setAttribute('aria-pressed', String(wingType === 'para'));
+    mobWing.textContent = wingType === 'para' ? 'WING: PARA' : 'WING: HANG';
+  }
+  if (mobSound) {
+    mobSound.setAttribute('aria-pressed', String(sidAudio.muted));
+    mobSound.textContent = sidAudio.muted ? 'SOUND: OFF' : 'SOUND: ON';
+  }
 }
 syncToolbar();
 
@@ -2090,6 +2136,73 @@ btnGuide.addEventListener('click', () => {
 btnGuideClose.addEventListener('click', () => guideDialog.close());
 btnGuideCloseTop.addEventListener('click', () => guideDialog.close());
 
+// Mobile Floating Quick Buttons & Options Drawer
+let mobileDrawerPausedFlight = false;
+
+function openMobileDrawer() {
+  if (!mobileDrawer || mobileDrawer.open) return;
+  sidAudio.ensureContext();
+  if (state === 'playing' && getLocalRacer().state !== 'ready') {
+    mobileDrawerPausedFlight = true;
+    state = 'paused';
+    sidAudio.updateWindRush(0, false);
+  } else {
+    mobileDrawerPausedFlight = false;
+  }
+  syncToolbar();
+  mobileDrawer.showModal();
+}
+
+function closeMobileDrawer() {
+  if (mobileDrawer && mobileDrawer.open) mobileDrawer.close();
+  if (mobileDrawerPausedFlight && state === 'paused') {
+    state = 'playing';
+    renderOverlay();
+  }
+  mobileDrawerPausedFlight = false;
+  glCanvas.focus();
+}
+
+if (mobileBtnPause) {
+  mobileBtnPause.addEventListener('pointerdown', (e) => e.stopPropagation());
+  mobileBtnPause.addEventListener('click', () => {
+    sidAudio.ensureContext();
+    togglePause();
+  });
+}
+if (mobileBtnMenu) {
+  mobileBtnMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  mobileBtnMenu.addEventListener('click', openMobileDrawer);
+}
+if (mobCloseX) mobCloseX.addEventListener('click', closeMobileDrawer);
+if (mobResume) mobResume.addEventListener('click', closeMobileDrawer);
+if (mobCam) mobCam.addEventListener('click', toggleCameraMode);
+if (mobTouch) mobTouch.addEventListener('click', toggleTouchControlMode);
+if (mobMap) mobMap.addEventListener('click', toggleMiniMap);
+if (mobUnits) mobUnits.addEventListener('click', toggleSpeedUnits);
+if (mobSpeed) mobSpeed.addEventListener('click', cycleSimSpeed);
+if (mobWing) mobWing.addEventListener('click', toggleWingType);
+if (mobSound) mobSound.addEventListener('click', toggleMute);
+if (mobGuide) {
+  mobGuide.addEventListener('click', () => {
+    if (mobileDrawer && mobileDrawer.open) mobileDrawer.close();
+    if (guideDialog && !guideDialog.open) guideDialog.showModal();
+  });
+}
+if (mobMainMenu) {
+  mobMainMenu.addEventListener('click', () => {
+    mobileDrawerPausedFlight = false;
+    if (mobileDrawer && mobileDrawer.open) mobileDrawer.close();
+    requestReturnToMenu();
+  });
+}
+if (mobileDrawer) {
+  mobileDrawer.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    closeMobileDrawer();
+  });
+}
+
 btnNetHost.addEventListener('click', () => netManager.hostGame());
 btnNetJoin.addEventListener('click', () => netManager.joinGame(netCodeInput.value));
 btnNetCancel.addEventListener('click', () => {
@@ -2344,7 +2457,7 @@ function loop(now) {
     window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0
   );
 
-  // Hide mobile GO button once launched and actively flying
+  // Hide mobile GO button once launched and actively flying; show Pause fab only during flight/pause
   if (touchAction) {
     const waitingToSkipAi =
       state === 'playing' &&
@@ -2352,6 +2465,15 @@ function loop(now) {
       (localRacer.state === 'landed' || localRacer.state === 'crashed');
     const hideGo = state === 'title' || (state === 'playing' && localRacer.state !== 'ready' && !waitingToSkipAi);
     touchAction.hidden = hideGo;
+  }
+  if (mobileBtnPause) {
+    const canPause = (state === 'playing' && localRacer.state !== 'ready') || state === 'paused';
+    mobileBtnPause.hidden = !canPause;
+    mobileBtnPause.setAttribute('aria-pressed', String(state === 'paused'));
+    mobileBtnPause.textContent = state === 'paused' ? '▶' : '⏸';
+  }
+  if (mobileBtnMenu) {
+    mobileBtnMenu.hidden = state === 'title';
   }
 
   renderer3d.updateAndRender(level, localRacer, remoteRacer, {
