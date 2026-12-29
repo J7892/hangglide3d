@@ -24,12 +24,18 @@
     "yaw": 1.0662
   },
   "turnPylon": {
+    "name": "Golden Airport TP1",
     "lat": 51.298,
     "lon": -116.98,
     "x": 144.4,
     "z": -821.0,
     "elevM": 786.0,
     "y": 14.1
+  },
+  "turnPylon2": {
+    "name": "Purcell Bench TP2",
+    "x": -2200.0,
+    "z": 4100.0
   },
   "finishPylon": {
     "name": "Muller Flight Park LZ",

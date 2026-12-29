@@ -579,8 +579,14 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       } else if (racer.leg === 'out') {
         const distPylon = Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ);
         if (distPylon <= level.pylonRadius || (!level.realSite && racer.z <= level.pylonZ - 10)) {
+          racer.leg = level.triangle ? 'tp2' : 'back';
+          onRoundPylon(level.triangle ? 'TP1' : 'TURN');
+        }
+      } else if (racer.leg === 'tp2') {
+        const distTp2 = Math.hypot(racer.x - level.pylon2X, racer.z - level.pylon2Z);
+        if (distTp2 <= level.pylonRadius) {
           racer.leg = 'back';
-          onRoundPylon();
+          onRoundPylon('TP2');
         }
       } else if (racer.leg === 'back') {
         const distFinish = Math.hypot(racer.x - level.finishX, racer.z - level.finishZ);

@@ -9,6 +9,7 @@ import {
   DIFFICULTIES,
   LEVELS,
   ROUTES,
+  TIME_OF_DAY,
   WIND_LEVELS,
   VALLEY_HALF_W,
   buildLevel,
@@ -122,6 +123,7 @@ function getSimSpeed() {
 }
 let selectedDiffIdx = 1;
 let selectedWindIdx = 1; // 0: LIGHT, 1: MODERATE, 2: STRONG
+let selectedTimeIdx = 0; // 0: MIDDAY, 1: GOLDEN HOUR
 let selectedCourseIdx = 0;
 let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
 let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
@@ -172,19 +174,33 @@ function getWindLevel() {
   return WIND_LEVELS[selectedWindIdx % WIND_LEVELS.length];
 }
 
+function getTimeOfDay() {
+  return TIME_OF_DAY[selectedTimeIdx % TIME_OF_DAY.length];
+}
+
 function getCourse() {
   return COURSES[selectedCourseIdx % COURSES.length];
 }
 
+function getAvailableRoutes() {
+  const isReal = Boolean(getCourse().realSiteId);
+  return ROUTES.filter((r) => !r.realOnly || isReal);
+}
+
 function getRoute() {
-  return ROUTES[selectedRouteIdx % ROUTES.length];
+  const avail = getAvailableRoutes();
+  return avail[selectedRouteIdx % avail.length];
 }
 
 function syncDefaultRouteForCourse() {
   const c = getCourse();
-  // Keep FREE FLIGHT if the user explicitly picked it; otherwise adopt the course's natural route
+  const avail = getAvailableRoutes();
   if (getRoute().id !== 'free') {
-    selectedRouteIdx = c.def?.oneWay ? 1 : 0;
+    const defId = c.def?.oneWay ? 'one_way' : 'out_back';
+    const idx = avail.findIndex((r) => r.id === defId);
+    selectedRouteIdx = idx >= 0 ? idx : 0;
+  } else {
+    selectedRouteIdx = avail.findIndex((r) => r.id === 'free');
   }
 }
 
@@ -404,7 +420,8 @@ function getTitleMenuItems() {
     label: 'ROUTE',
     val: getRoute().label,
     onChange: (dir) => {
-      selectedRouteIdx = (selectedRouteIdx + dir + ROUTES.length) % ROUTES.length;
+      const avail = getAvailableRoutes();
+      selectedRouteIdx = (selectedRouteIdx + dir + avail.length) % avail.length;
       sidAudio.playTurn();
       previewSelectedCourse();
       renderOverlay();
@@ -456,6 +473,17 @@ function getTitleMenuItems() {
       onChange: (dir) => {
         selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
         sidAudio.playTurn();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'right',
+      label: 'TIME',
+      val: getTimeOfDay().label,
+      onChange: (dir) => {
+        selectedTimeIdx = (selectedTimeIdx + dir + TIME_OF_DAY.length) % TIME_OF_DAY.length;
+        sidAudio.playTurn();
+        previewSelectedCourse();
         renderOverlay();
       },
     },
@@ -697,7 +725,7 @@ async function previewSelectedCourse() {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
     if (getCourse().id !== course.id) return;
   }
-  level = buildLevel(0, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel());
+  level = buildLevel(0, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel(), getTimeOfDay());
   seedHazardsAndThermals(level, 0, getDifficulty());
   renderer3d.buildWorld(level);
 }
@@ -708,7 +736,7 @@ async function loadLevelAndRebuild() {
   if (course.realSiteId) {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
   }
-  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel());
+  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel(), getTimeOfDay());
   seedHazardsAndThermals(level, levelIndex, getDifficulty());
   renderer3d.buildWorld(level);
   thermalSpawnTimer = 2.5;
@@ -852,9 +880,11 @@ function launchRacers() {
   sidAudio.playTurn();
   const objective = level.freeFlight
     ? 'FREE FLIGHT — EXPLORE THE SKY!'
-    : level.oneWay
-      ? 'RACE TO GOAL!'
-      : 'RACE TO THE TURN PYLON!';
+    : level.triangle
+      ? 'FAI TRIANGLE: FLY TO TP1!'
+      : level.oneWay
+        ? 'RACE TO GOAL!'
+        : 'RACE TO THE TURN PYLON!';
   showBanner(gameMode === '2p_turn' ? `PLAYER ${turnPlayer}: ${objective}` : objective, 2.4);
   announce('Launched!');
 }
@@ -1283,10 +1313,16 @@ function updatePlaying(dt) {
       gamepadManager.pulseRumble(0.95, 1.0, 420);
       showBanner('STRUCK BY LIGHTNING!', 2.0);
     },
-    onRoundPylon: () => {
+    onRoundPylon: (which) => {
       sidAudio.playThermalLift(4);
       gamepadManager.pulseRumble(0.35, 0.2, 130);
-      showBanner('ROUNDED TURN PYLON! HEAD HOME!', 2.6);
+      const msg =
+        which === 'TP1'
+          ? 'ROUNDED TP1! FLY TO TP2!'
+          : which === 'TP2'
+            ? 'ROUNDED TP2! RACE TO FINISH LZ!'
+            : 'ROUNDED TURN PYLON! HEAD HOME!';
+      showBanner(msg, 2.6);
     },
     onCrossFinish: () => {
       sidAudio.playGoalFanfare();

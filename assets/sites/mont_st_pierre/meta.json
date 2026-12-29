@@ -29,12 +29,18 @@
     "yaw": 1.8041
   },
   "turnPylon": {
+    "name": "West Cliffs TP1",
     "lat": 49.2185,
     "lon": -65.875,
     "x": -2811.1,
     "z": 4726.0,
     "elevM": 191.0,
     "y": 174.8
+  },
+  "turnPylon2": {
+    "name": "Mont-Louis Ridge TP2",
+    "x": 6600.0,
+    "z": 3100.0
   },
   "finishPylon": {
     "name": "Mont-Saint-Pierre Attero LZ",

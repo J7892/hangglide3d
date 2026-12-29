@@ -12,7 +12,13 @@ export const WORLD_HALF_W = 680; // Full terrain mesh half-width (canyon walls o
 export const ROUTES = [
   { id: 'out_back', label: 'OUT & RETURN' },
   { id: 'one_way', label: 'OUT TO GOAL' },
+  { id: 'triangle', label: 'FAI TRIANGLE', realOnly: true },
   { id: 'free', label: 'FREE FLIGHT' },
+];
+
+export const TIME_OF_DAY = [
+  { id: 'midday', label: 'MIDDAY', thermalMult: 1.0, sinkMult: 1.0 },
+  { id: 'golden', label: 'GOLDEN HOUR', thermalMult: 0.78, sinkMult: 0.72 },
 ];
 
 export const WIND_LEVELS = [
@@ -681,16 +687,21 @@ export function buildLevel(
   course = COURSES[0],
   realSiteData = null,
   routeMode = null,
-  windLevel = WIND_LEVELS[1]
+  windLevel = WIND_LEVELS[1],
+  timeOfDay = TIME_OF_DAY[0]
 ) {
   const windMult = windLevel?.mult ?? 1.35;
   const windGustAmp = windLevel?.gustAmp ?? 3.0;
+  const tod = timeOfDay || TIME_OF_DAY[0];
+  const isGolden = tod.id === 'golden';
   const single = course?.def;
   const baseDef = single || LEVELS[levelIndex % LEVELS.length];
   const extra = single ? 0 : Math.max(0, levelIndex - 2);
-  const resolvedRoute = routeMode || (baseDef.oneWay ? 'one_way' : 'out_back');
+  let resolvedRoute = routeMode || (baseDef.oneWay ? 'one_way' : 'out_back');
+  if (resolvedRoute === 'triangle' && !course?.realSiteId) resolvedRoute = 'out_back';
   const isOneWay = resolvedRoute === 'one_way';
   const isFreeFlight = resolvedRoute === 'free';
+  const isTriangle = resolvedRoute === 'triangle' && Boolean(course?.realSiteId);
   const baseLen = single ? (single.length ?? 2600) : Math.min(4800, baseDef.length + extra * 300);
   const goalDist = baseDef.goalDist ?? baseLen - 120;
   const def = {
@@ -700,6 +711,7 @@ export function buildLevel(
     cliffY: baseDef.cliffY ?? CLIFF_Y,
     oneWay: isOneWay,
     freeFlight: isFreeFlight,
+    triangle: isTriangle,
     routeMode: resolvedRoute,
     goalDist,
     length: isOneWay && !baseDef.oneWay ? goalDist + 480 : baseLen,
@@ -708,6 +720,18 @@ export function buildLevel(
     chargeDuration: baseDef.chargeDuration ?? 1.9,
     windGustAmp,
     windLevelId: windLevel?.id || 'moderate',
+    timeOfDay: tod.id,
+    thermalMult: tod.thermalMult,
+    sinkMult: tod.sinkMult,
+    // Golden hour warm alpenglow sky & fog overrides
+    ...(isGolden
+      ? {
+          skyTop: 0x241c4a,
+          skyHorizon: 0xf09c68,
+          fogColor: 0xd9976c,
+          sunColor: 0xffa654,
+        }
+      : {}),
   };
 
   // Real-world topography site (e.g. Mount 7, Mont-Saint-Pierre, Lake Annecy)
@@ -768,6 +792,8 @@ export function buildLevel(
       launchYaw: meta.launch.yaw,
       pylonX: meta.turnPylon.x,
       pylonZ: meta.turnPylon.z,
+      pylon2X: meta.turnPylon2?.x ?? meta.turnPylon.x,
+      pylon2Z: meta.turnPylon2?.z ?? meta.turnPylon.z,
       finishX: meta.finishPylon.x,
       finishZ: meta.finishPylon.z,
       pylonRadius: 240,
@@ -933,10 +959,13 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     level.thermals = [];
 
     // Iconic "House Thermal" right out in front of launch (skip if launch faces directly over water)
+    const tMult = level.thermalMult ?? 1.0;
+    const sMult = level.sinkMult ?? 1.0;
+    for (const sz of level.sinkZones) sz.strength *= sMult;
     const lx = level.launchX - Math.sin(level.launchYaw) * 520;
     const lz = level.launchZ - Math.cos(level.launchYaw) * 520;
     if (!isPointOverWater(level, lx, lz, 40)) {
-      const house = createThermalAt(lx, lz, level, 13.5, 220, true);
+      const house = createThermalAt(lx, lz, level, 13.5 * tMult, 220, true);
       house.life = 999;
       level.thermals.push(house);
     }
@@ -946,7 +975,7 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
       if (level.thermals.length >= targetCount) break;
       if (isPointOverWater(level, c.x, c.z, 45)) continue;
       if (!clearOfSinkZone(c.x, c.z, 210, level)) continue;
-      level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 210, true));
+      level.thermals.push(createThermalAt(c.x, c.z, level, (c.isStorm ? 16.0 : 12.0) * tMult, 210, true));
     }
     return;
   }

@@ -159,12 +159,15 @@ export class FlightHud {
 
     // Target Pylon bearing chevron on compass tape (hidden in Free Flight)
     const isFree = Boolean(level.freeFlight);
-    const targetX = racer.leg === 'out' ? level.pylonX : level.finishX;
-    const targetZ = racer.leg === 'out' ? level.pylonZ : level.finishZ;
+    const targetX =
+      racer.leg === 'out' ? level.pylonX : racer.leg === 'tp2' ? level.pylon2X : level.finishX;
+    const targetZ =
+      racer.leg === 'out' ? level.pylonZ : racer.leg === 'tp2' ? level.pylon2Z : level.finishZ;
     const dxT = targetX - racer.x;
     const dzT = targetZ - racer.z;
     const distToTarget = Math.round(Math.hypot(dxT, dzT));
-    const targetColor = racer.leg === 'out' ? '#67b6bd' : '#94e089';
+    const targetColor =
+      racer.leg === 'out' ? '#67b6bd' : racer.leg === 'tp2' ? '#bfce72' : '#94e089';
 
     if (!isFree) {
       const targetYaw = Math.atan2(-dxT, -dzT);
@@ -225,12 +228,16 @@ export class FlightHud {
       : racer.leg === 'out'
         ? isOneWay
           ? `GOAL  ${distToTarget}M`
-          : `TURN PYLON  ${distToTarget}M`
-        : racer.leg === 'back'
-          ? `FINISH PYLON  ${distToTarget}M`
-          : isOneWay
-            ? 'GOAL REACHED — LAND IN FIELD'
-            : 'TIME STOPPED — LAND SAFELY';
+          : level.triangle
+            ? `TP1  ${distToTarget}M`
+            : `TURN PYLON  ${distToTarget}M`
+        : racer.leg === 'tp2'
+          ? `TP2  ${distToTarget}M`
+          : racer.leg === 'back'
+            ? `FINISH LZ  ${distToTarget}M`
+            : isOneWay
+              ? 'GOAL REACHED — LAND IN FIELD'
+              : 'TIME STOPPED — LAND SAFELY';
     ctx.font = '700 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = isFree ? '#67b6bd' : isOneWay ? '#94e089' : targetColor;
@@ -241,11 +248,29 @@ export class FlightHud {
       const totalOut = level.realSite
         ? Math.max(1, Math.hypot(level.pylonX - level.launchX, level.pylonZ - level.launchZ))
         : Math.abs(level.pylonZ);
-      const totalBack = level.realSite
-        ? Math.max(1, Math.hypot(level.finishX - level.pylonX, level.finishZ - level.pylonZ))
-        : Math.abs(level.pylonZ - level.finishZ);
+      const totalTp2 = level.triangle
+        ? Math.max(1, Math.hypot(level.pylon2X - level.pylonX, level.pylon2Z - level.pylonZ))
+        : 1;
+      const totalBack = level.triangle
+        ? Math.max(1, Math.hypot(level.finishX - level.pylon2X, level.finishZ - level.pylon2Z))
+        : level.realSite
+          ? Math.max(1, Math.hypot(level.finishX - level.pylonX, level.finishZ - level.pylonZ))
+          : Math.abs(level.pylonZ - level.finishZ);
       let legProgress = 0;
-      if (level.realSite) {
+      if (level.triangle) {
+        if (racer.leg === 'out') {
+          const rem = Math.hypot(level.pylonX - racer.x, level.pylonZ - racer.z);
+          legProgress = Math.max(0, Math.min(1, 1 - rem / totalOut)) / 3;
+        } else if (racer.leg === 'tp2') {
+          const rem = Math.hypot(level.pylon2X - racer.x, level.pylon2Z - racer.z);
+          legProgress = (1 + Math.max(0, Math.min(1, 1 - rem / totalTp2))) / 3;
+        } else if (racer.leg === 'back') {
+          const rem = Math.hypot(level.finishX - racer.x, level.finishZ - racer.z);
+          legProgress = (2 + Math.max(0, Math.min(1, 1 - rem / totalBack))) / 3;
+        } else {
+          legProgress = 1;
+        }
+      } else if (level.realSite) {
         if (racer.leg === 'out') {
           const rem = Math.hypot(level.pylonX - racer.x, level.pylonZ - racer.z);
           legProgress = Math.max(0, Math.min(1, 1 - rem / totalOut)) * 0.5;
@@ -278,7 +303,11 @@ export class FlightHud {
 
       ctx.fillStyle = isOneWay ? '#94e089' : targetColor;
       ctx.fillRect(tapeX, tapeY + 55, tapeW * legProgress, 5);
-      if (!isOneWay) {
+      if (level.triangle) {
+        ctx.fillStyle = '#bfce72';
+        ctx.fillRect(tapeX + tapeW / 3 - 1, tapeY + 53, 2, 9);
+        ctx.fillRect(tapeX + (tapeW * 2) / 3 - 1, tapeY + 53, 2, 9);
+      } else if (!isOneWay) {
         ctx.fillStyle = '#bfce72';
         ctx.fillRect(tapeX + tapeW * 0.5 - 1, tapeY + 53, 2, 9);
       }
@@ -713,6 +742,12 @@ export class FlightHud {
     let maxX = Math.max(lx, racer.x, level.pylonX, level.finishX);
     let minZ = Math.min(lz, racer.z, level.pylonZ, level.finishZ);
     let maxZ = Math.max(lz, racer.z, level.pylonZ, level.finishZ);
+    if (level.triangle && typeof level.pylon2X === 'number') {
+      minX = Math.min(minX, level.pylon2X);
+      maxX = Math.max(maxX, level.pylon2X);
+      minZ = Math.min(minZ, level.pylon2Z);
+      maxZ = Math.max(maxZ, level.pylon2Z);
+    }
 
     if (level.realSite) {
       const half = level.realSite.worldSpan * 0.42;
@@ -746,12 +781,15 @@ export class FlightHud {
 
     // Course route line (dashed)
     if (!level.freeFlight) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(toMapX(lx), toMapY(lz));
       ctx.lineTo(toMapX(level.pylonX), toMapY(level.pylonZ));
+      if (level.triangle && typeof level.pylon2X === 'number') {
+        ctx.lineTo(toMapX(level.pylon2X), toMapY(level.pylon2Z));
+      }
       if (!level.oneWay) ctx.lineTo(toMapX(level.finishX), toMapY(level.finishZ));
       ctx.stroke();
       ctx.setLineDash([]);
@@ -783,6 +821,13 @@ export class FlightHud {
       ctx.beginPath();
       ctx.arc(toMapX(level.pylonX), toMapY(level.pylonZ), 5, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (level.triangle && typeof level.pylon2X === 'number') {
+        ctx.strokeStyle = '#bfce72';
+        ctx.beginPath();
+        ctx.arc(toMapX(level.pylon2X), toMapY(level.pylon2Z), 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (!level.oneWay) {
         ctx.strokeStyle = '#94e089';

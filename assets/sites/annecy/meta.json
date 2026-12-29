@@ -29,12 +29,18 @@
     "yaw": 0.5187
   },
   "turnPylon": {
+    "name": "Veyrier Ridge TP1",
     "lat": 45.878,
     "lon": 6.188,
     "x": 2383.4,
     "z": 1153.1,
     "elevM": 644.6,
     "y": 271.2
+  },
+  "turnPylon2": {
+    "name": "Roc des Boeufs TP2",
+    "x": -1850.0,
+    "z": 6200.0
   },
   "finishPylon": {
     "name": "Doussard LZ",
