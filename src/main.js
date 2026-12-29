@@ -50,15 +50,21 @@ const btnCam = document.getElementById('btn-cam');
 const btnMap = document.getElementById('btn-map');
 const btnUnits = document.getElementById('btn-units');
 const btnSpeed = document.getElementById('btn-speed');
+const btnTouchMode = document.getElementById('btn-touch-mode');
 const btnFull = document.getElementById('btn-full');
 const btnSound = document.getElementById('btn-sound');
 const btnGuide = document.getElementById('btn-guide');
 const srStatus = document.getElementById('sr-status');
 
+const touchControlsEl = document.getElementById('touch-controls');
+const touchStickZone = document.getElementById('touch-stick-zone');
+const touchStickBase = document.getElementById('touch-stick-base');
+const touchStickKnob = document.getElementById('touch-stick-knob');
 const touchLeft = document.getElementById('touch-left');
 const touchRight = document.getElementById('touch-right');
 const touchUp = document.getElementById('touch-up');
 const touchDown = document.getElementById('touch-down');
+const touchTrim = document.getElementById('touch-trim');
 const touchAction = document.getElementById('touch-action');
 
 const netDialog = document.getElementById('net-dialog');
@@ -81,6 +87,7 @@ const DIFF_KEY = 'hangglider3d_diff';
 const WIND_KEY = 'hangglider3d_wind';
 const TIME_KEY = 'hangglider3d_time';
 const VARIO_KEY = 'hangglider3d_vario';
+const TOUCH_MODE_KEY = 'hangglider3d_touch_mode';
 
 function readStorage(key) {
   try {
@@ -124,10 +131,16 @@ window.addEventListener('resize', () => {
 // Input state
 const keys = { left: false, right: false, up: false, down: false, glanceL: false, glanceR: false };
 let pointerDragging = false;
+let dragPointerId = null;
 let dragStartX = 0;
 let dragStartY = 0;
 let dragYaw = 0;
 let dragPitch = 0;
+let stickPointerId = null;
+let stickOriginX = 0;
+let stickOriginY = 0;
+let touchStickX = 0; // -1 (left) .. +1 (right)
+let touchStickY = 0; // -1 (up) .. +1 (down)
 let gpState = null;
 
 gamepadManager.onConnect = (name) => {
@@ -173,6 +186,7 @@ let speedUnits = readStorage(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
 let controlMode = readStorage(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
 // Default to inverted pitch (Up = Dive, Down = Flare)
 let invertedPitch = readStorage(INVERTED_KEY) !== 'false';
+let touchControlMode = readStorage(TOUCH_MODE_KEY) === 'arrows' ? 'arrows' : 'stick';
 let showMiniMap = true;
 
 let levelIndex = 0;
@@ -351,6 +365,19 @@ function syncToolbar() {
     btnSpeed.textContent = `SPD: ${spd}x`;
   }
 
+  if (btnTouchMode) {
+    const isArrows = touchControlMode === 'arrows';
+    btnTouchMode.setAttribute('aria-pressed', String(isArrows));
+    btnTouchMode.textContent = isArrows ? 'TOUCH: ARROWS' : 'TOUCH: STICK';
+  }
+  if (touchControlsEl) {
+    touchControlsEl.classList.toggle('touch-mode-stick', touchControlMode === 'stick');
+    touchControlsEl.classList.toggle('touch-mode-arrows', touchControlMode === 'arrows');
+  }
+  if (touchTrim) {
+    touchTrim.hidden = controlMode !== 'set';
+  }
+
   if (btnFull) {
     const isStandalonePwa =
       window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)')?.matches ||
@@ -455,6 +482,16 @@ function toggleControlMode() {
   } catch {
     // ignore
   }
+  syncToolbar();
+}
+
+function toggleTouchControlMode() {
+  touchControlMode = touchControlMode === 'stick' ? 'arrows' : 'stick';
+  writeStorage(TOUCH_MODE_KEY, touchControlMode);
+  resetTouchStick();
+  syncToolbar();
+  showBanner(touchControlMode === 'stick' ? 'TOUCH: VIRTUAL STICK' : 'TOUCH: ARROW BUTTONS', 1.6);
+  glCanvas.focus();
 }
 
 function toggleInvertedPitch() {
@@ -1631,17 +1668,18 @@ function updatePlaying(dt) {
     },
   };
 
-  // Map analog stick pitch according to invertedPitch (rawPitchUpDown: -1 = stick up, +1 = stick down)
-  const analogPitch = gpState
-    ? invertedPitch
-      ? -gpState.rawPitchUpDown
-      : gpState.rawPitchUpDown
-    : 0;
+  // Map analog stick pitch (gamepad or mobile virtual stick) according to invertedPitch
+  // (rawPitchUpDown: -1 = stick up, +1 = stick down)
+  const gpRoll = gpState ? gpState.rollAxis : 0;
+  const gpRawPitch = gpState ? gpState.rawPitchUpDown : 0;
+  const combinedRoll = Math.abs(gpRoll) >= Math.abs(touchStickX) ? gpRoll : touchStickX;
+  const combinedRawPitch = Math.abs(gpRawPitch) >= Math.abs(touchStickY) ? gpRawPitch : touchStickY;
+  const analogPitch = invertedPitch ? -combinedRawPitch : combinedRawPitch;
   const flightKeys = {
     ...keys,
     up: invertedPitch ? keys.down : keys.up,
     down: invertedPitch ? keys.up : keys.down,
-    rollAxis: gpState ? gpState.rollAxis : 0,
+    rollAxis: combinedRoll,
     pitchAxis: analogPitch,
   };
   const localStatus = updateRacer3D(lr, flightKeys, level, controlMode, elapsedTime, dt, callbacks);
@@ -1984,11 +2022,13 @@ window.addEventListener('keyup', (e) => {
   else if (k === 'e') keys.glanceR = false;
 });
 
-// Mouse-drag free-look inside 3D cockpit (FPV) or full 360° orbit in Chase / Wrecked views
+// Mouse-drag / right-thumb free-look inside 3D cockpit (FPV) or full 360° orbit in Chase / Wrecked views
 glCanvas.addEventListener('pointerdown', (e) => {
   if (state === 'title') return;
+  if (stickPointerId !== null && e.pointerId === stickPointerId) return;
   sidAudio.ensureContext();
   pointerDragging = true;
+  dragPointerId = e.pointerId;
   dragStartX = e.clientX;
   dragStartY = e.clientY;
   dragYaw = 0;
@@ -1997,7 +2037,7 @@ glCanvas.addEventListener('pointerdown', (e) => {
 });
 
 glCanvas.addEventListener('pointermove', (e) => {
-  if (!pointerDragging) return;
+  if (!pointerDragging || e.pointerId !== dragPointerId) return;
   const dx = e.clientX - dragStartX;
   const dy = e.clientY - dragStartY;
   if (isOrbitCameraView()) {
@@ -2010,8 +2050,10 @@ glCanvas.addEventListener('pointermove', (e) => {
   }
 });
 
-const endDrag = () => {
+const endDrag = (e) => {
+  if (e && dragPointerId !== null && e.pointerId !== dragPointerId) return;
   pointerDragging = false;
+  dragPointerId = null;
   dragYaw = 0;
   dragPitch = 0;
 };
@@ -2027,6 +2069,7 @@ btnCam.addEventListener('click', toggleCameraMode);
 if (btnMap) btnMap.addEventListener('click', toggleMiniMap);
 btnUnits.addEventListener('click', toggleSpeedUnits);
 if (btnSpeed) btnSpeed.addEventListener('click', cycleSimSpeed);
+if (btnTouchMode) btnTouchMode.addEventListener('click', toggleTouchControlMode);
 if (btnFull) btnFull.addEventListener('click', toggleFullScreen);
 btnSound.addEventListener('click', toggleMute);
 btnGuide.addEventListener('click', () => {
@@ -2060,10 +2103,93 @@ function bindTouchHold(el, keyName, onTap = null) {
   el.addEventListener('pointerleave', end);
 }
 
+// Floating Virtual Analog Thumbstick (left thumb: smooth bank + pitch with 14% deadzone)
+const STICK_MAX_R = 52;
+const STICK_DEADZONE = 0.14;
+
+function applyStickDeadzone(v) {
+  const mag = Math.abs(v);
+  if (mag <= STICK_DEADZONE) return 0;
+  const norm = (mag - STICK_DEADZONE) / (1 - STICK_DEADZONE);
+  return Math.sign(v) * Math.pow(norm, 1.25);
+}
+
+function resetTouchStick() {
+  stickPointerId = null;
+  touchStickX = 0;
+  touchStickY = 0;
+  if (touchStickZone) touchStickZone.classList.remove('is-active');
+  if (touchStickBase) {
+    touchStickBase.style.left = '64px';
+    touchStickBase.style.top = '104px';
+  }
+  if (touchStickKnob) {
+    touchStickKnob.style.transform = 'translate(-50%, -50%)';
+  }
+}
+
+if (touchStickZone && touchStickBase && touchStickKnob) {
+  touchStickZone.addEventListener('pointerdown', (e) => {
+    if (touchControlMode !== 'stick') return;
+    if (stickPointerId !== null) return;
+    e.preventDefault();
+    sidAudio.ensureContext();
+    stickPointerId = e.pointerId;
+    touchStickZone.setPointerCapture(e.pointerId);
+
+    const rect = touchStickZone.getBoundingClientRect();
+    const localX = Math.max(44, Math.min(rect.width - 44, e.clientX - rect.left));
+    const localY = Math.max(44, Math.min(rect.height - 44, e.clientY - rect.top));
+    stickOriginX = rect.left + localX;
+    stickOriginY = rect.top + localY;
+    touchStickBase.style.left = `${localX}px`;
+    touchStickBase.style.top = `${localY}px`;
+    touchStickKnob.style.transform = 'translate(-50%, -50%)';
+    touchStickZone.classList.add('is-active');
+    touchStickX = 0;
+    touchStickY = 0;
+  });
+
+  touchStickZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== stickPointerId) return;
+    e.preventDefault();
+    let dx = e.clientX - stickOriginX;
+    let dy = e.clientY - stickOriginY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > STICK_MAX_R) {
+      const s = STICK_MAX_R / dist;
+      dx *= s;
+      dy *= s;
+    }
+    touchStickKnob.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
+    touchStickX = applyStickDeadzone(dx / STICK_MAX_R);
+    touchStickY = applyStickDeadzone(dy / STICK_MAX_R);
+  });
+
+  const endStick = (e) => {
+    if (e.pointerId !== stickPointerId) return;
+    e.preventDefault();
+    resetTouchStick();
+  };
+  touchStickZone.addEventListener('pointerup', endStick);
+  touchStickZone.addEventListener('pointercancel', endStick);
+}
+
 bindTouchHold(touchLeft, 'left');
 bindTouchHold(touchRight, 'right');
 bindTouchHold(touchUp, 'up', () => tapSetSpeed(invertedPitch ? 1 : -1));
 bindTouchHold(touchDown, 'down', () => tapSetSpeed(invertedPitch ? -1 : 1));
+if (touchTrim) {
+  touchTrim.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sidAudio.ensureContext();
+    const lr = getLocalRacer();
+    if (controlMode === 'set' && state === 'playing' && lr.state === 'flying') {
+      lr.setBoost = 0;
+      showBanner('TRIM SPEED', 1.0);
+    }
+  });
+}
 if (touchAction) {
   touchAction.addEventListener('pointerdown', (e) => {
     e.preventDefault();
