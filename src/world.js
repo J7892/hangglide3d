@@ -308,6 +308,30 @@ export const COURSES = [
       sunColor: 0xffffff,
     },
   },
+  {
+    id: 'mount7',
+    label: 'MOUNT 7, GOLDEN BC (REAL)',
+    realSiteId: 'mount7',
+    def: {
+      name: 'MOUNT 7, GOLDEN BC',
+      tagline: 'REAL TOPOGRAPHY · COLUMBIA VALLEY XC',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 28,
+      startThermals: 6,
+      extraThermals: 8,
+      thermalRate: 2.0,
+      stormCount: 3,
+      skyTop: 0x163d82,
+      skyHorizon: 0xa6cff0,
+      fogColor: 0xbcd1e3,
+      groundColor: 0x3f5e42,
+      sunColor: 0xfffaf0,
+    },
+  },
 ];
 
 function smoothstep(edge0, edge1, x) {
@@ -329,6 +353,25 @@ export function isOverWater(level, z, margin = 0) {
  * Deterministic 3D heightfield for the valley/desert/alpine terrain, launch cliff, lakes, mountains & canyon walls.
  */
 export function sampleTerrainHeight(x, z, level) {
+  // Real-world DEM heightmap (bilinear interpolation)
+  if (level?.realSite?.heightGrid) {
+    const { heightGrid, size, worldSpan } = level.realSite;
+    const u = Math.max(0, Math.min(size - 1.001, (x / worldSpan + 0.5) * (size - 1)));
+    const v = Math.max(0, Math.min(size - 1.001, (z / worldSpan + 0.5) * (size - 1)));
+    const x0 = Math.floor(u);
+    const y0 = Math.floor(v);
+    const fx = u - x0;
+    const fy = v - y0;
+    const i00 = y0 * size + x0;
+    const h00 = heightGrid[i00];
+    const h10 = heightGrid[i00 + 1];
+    const h01 = heightGrid[i00 + size];
+    const h11 = heightGrid[i00 + size + 1];
+    const h0 = h00 + (h10 - h00) * fx;
+    const h1 = h01 + (h11 - h01) * fx;
+    return h0 + (h1 - h0) * fy;
+  }
+
   const cliffY = level?.cliffY ?? CLIFF_Y;
   let h = 0;
 
@@ -425,10 +468,27 @@ export function getWindAt(level, z) {
  * Ridge lift (+vy) on windward mountain slopes and mild leeward sink (-vy) downwind.
  */
 export function getRidgeEffectAt(level, x, y, z) {
-  if (!level.mountains || level.mountains.length === 0) return 0;
   const wind = getWindAt(level, z);
   const windSpeed = Math.hypot(wind.wx, wind.wz);
   if (windSpeed < 1.2) return 0;
+
+  // Real-world topography: compute true 3D terrain slope gradient via finite differences
+  if (level?.realSite?.heightGrid) {
+    const h0 = sampleTerrainHeight(x, z, level);
+    const agl = y - h0;
+    if (agl < 0 || agl > 68) return 0;
+    const eps = 14;
+    const dhdx = (sampleTerrainHeight(x + eps, z, level) - sampleTerrainHeight(x - eps, z, level)) / (2 * eps);
+    const dhdz = (sampleTerrainHeight(x, z + eps, level) - sampleTerrainHeight(x, z - eps, level)) / (2 * eps);
+    // Wind blowing UPHILL (positive dot with elevation gradient) produces ridge lift!
+    const upslope = wind.wx * dhdx + wind.wz * dhdz;
+    const prox = Math.max(0, 1 - agl / 68);
+    if (upslope > 0.08) return Math.min(11, upslope * 3.8 * prox);
+    if (upslope < -0.08) return Math.max(-5.5, upslope * 1.8 * prox);
+    return 0;
+  }
+
+  if (!level.mountains || level.mountains.length === 0) return 0;
 
   const wnx = wind.wx / windSpeed;
   const wnz = wind.wz / windSpeed;
@@ -459,13 +519,14 @@ export function getRidgeEffectAt(level, x, y, z) {
 
 export function createThermalAt(x, z, level, strength = 11.5, radius = 78, immediate = false) {
   const groundY = sampleTerrainHeight(x, z, level);
+  const topY = level?.maxFlightY ?? MAX_FLIGHT_Y;
   return {
     id: Math.random().toString(36).slice(2, 9),
     x: Math.round(x),
     z: Math.round(z),
     radius,
     bottomY: groundY,
-    topY: MAX_FLIGHT_Y,
+    topY,
     strength,
     phase: Math.random() * Math.PI * 2,
     whooshDelay: immediate ? 0 : 1.15,
@@ -487,7 +548,7 @@ export function clearOfSinkZone(tx, tz, radius, level) {
   return true;
 }
 
-export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[0]) {
+export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[0], realSiteData = null) {
   const single = course?.def;
   const baseDef = single || LEVELS[levelIndex % LEVELS.length];
   const extra = single ? 0 : Math.max(0, levelIndex - 2);
@@ -496,11 +557,78 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
     id: levelIndex + 1,
     tier: single ? single.tier : levelIndex,
     cliffY: baseDef.cliffY ?? CLIFF_Y,
-    length: single ? single.length : Math.min(4800, baseDef.length + extra * 300),
+    length: single ? (single.length ?? 2600) : Math.min(4800, baseDef.length + extra * 300),
     stormCount: baseDef.stormCount + Math.min(6, extra),
     mountainCount: Math.min(4, (baseDef.mountainCount || 2) + Math.floor(extra / 2)),
     chargeDuration: baseDef.chargeDuration ?? 1.9,
   };
+
+  // Real-world topography site (e.g. Mount 7, Golden BC)
+  if (course?.realSiteId && realSiteData) {
+    const meta = realSiteData.meta;
+    const halfSpan = realSiteData.worldSpan * 0.48;
+    const cloudY = meta.cloudY || 275;
+    const maxFlightY = meta.maxFlightY || 262;
+    // Prevailing westerly valley wind blowing gently up Mount 7's west face!
+    const windX = 3 + Math.random() * 3.5;
+    const windZ = (Math.random() - 0.5) * 4.0;
+    const windSeed = Math.random() * Math.PI * 2;
+
+    const clouds = [];
+    const totalClouds = def.cloudCount || 26;
+    const stormTarget = Math.max(1, Math.min(6, def.stormCount + diff.stormDelta));
+    for (let i = 0; i < totalClouds; i++) {
+      const isStorm = i > 2 && i < 3 + stormTarget;
+      const cx = Math.round((Math.random() - 0.5) * realSiteData.worldSpan * 0.72);
+      const cz = Math.round((Math.random() - 0.5) * realSiteData.worldSpan * 0.72);
+      clouds.push({
+        id: i,
+        x: cx,
+        y: cloudY + (isStorm ? 4 : (Math.random() - 0.5) * 8),
+        z: cz,
+        radius: 52 + Math.floor(Math.random() * 22),
+        speedX: (Math.random() - 0.5) * 2.0,
+        speedZ: (Math.random() - 0.5) * 2.0,
+        isStorm,
+        inStreet: i >= 10 && i <= 12,
+        darkness: isStorm ? 0.25 + Math.random() * 0.3 : 0,
+        maturity: 0.55 + Math.random() * 0.45,
+        cycleSpeed: isStorm ? 0.06 : 0.035,
+        phase: Math.random() * Math.PI * 2,
+        preStrike: false,
+        dangerRadius: 60,
+      });
+    }
+
+    return {
+      ...def,
+      realSite: realSiteData,
+      attribution: meta.attribution || '',
+      cloudY,
+      maxFlightY,
+      cliffY: meta.launch.y,
+      launchX: meta.launch.x,
+      launchY: meta.launch.y,
+      launchZ: meta.launch.z,
+      launchYaw: meta.launch.yaw,
+      pylonX: meta.turnPylon.x,
+      pylonZ: meta.turnPylon.z,
+      finishX: meta.finishPylon.x,
+      finishZ: meta.finishPylon.z,
+      pylonRadius: 72,
+      bounds: { minX: -halfSpan, maxX: halfSpan, minZ: -halfSpan, maxZ: halfSpan },
+      lakes: [],
+      towns: [],
+      mountains: [],
+      windX,
+      windZ,
+      windSeed,
+      clouds,
+      thermals: [],
+      sinkZones: [],
+      dustDevils: [],
+    };
+  }
 
   const pylonZ = def.oneWay ? -def.goalDist : -(def.length - 100);
   const finishZ = -70;
@@ -626,6 +754,44 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
 }
 
 export function seedHazardsAndThermals(level, levelIndex, diff) {
+  if (level.realSite) {
+    const span = level.realSite.worldSpan * 0.68;
+    const topY = level.maxFlightY ?? MAX_FLIGHT_Y;
+    level.sinkZones = [];
+    const sinkCount = Math.max(2, 4 + diff.sinkZoneDelta);
+    for (let i = 0; i < sinkCount; i++) {
+      const sx = Math.round((Math.random() - 0.5) * span);
+      const sz = Math.round((Math.random() - 0.5) * span);
+      level.sinkZones.push({
+        id: i,
+        x: sx,
+        z: sz,
+        radius: 42 + Math.floor(Math.random() * 12),
+        bottomY: sampleTerrainHeight(sx, sz, level),
+        topY: topY - 12,
+        strength: 7.5 * diff.sinkMultiplier,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+    level.dustDevils = [];
+    level.thermals = [];
+
+    // Iconic Mount 7 "House Thermal" right out in front of launch over the west slope
+    const lx = level.launchX - Math.sin(level.launchYaw) * 190;
+    const lz = level.launchZ - Math.cos(level.launchYaw) * 190;
+    const house = createThermalAt(lx, lz, level, 13.5, 88, true);
+    house.life = 999;
+    level.thermals.push(house);
+
+    const targetCount = Math.max(6, 10 + diff.initialThermalsDelta);
+    for (const c of level.clouds) {
+      if (level.thermals.length >= targetCount) break;
+      if (!clearOfSinkZone(c.x, c.z, 82, level)) continue;
+      level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 84, true));
+    }
+    return;
+  }
+
   const usableMinZ = level.pylonZ + 90;
   const usableMaxZ = -130;
   const usableSpan = usableMaxZ - usableMinZ;

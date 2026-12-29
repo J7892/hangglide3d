@@ -187,15 +187,29 @@ export class FlightHud {
     ctx.fillText(legLabel, W * 0.5, tapeY + 49);
 
     // Leg progress bar (with blue lake segments shown)
-    const totalOut = Math.abs(level.pylonZ);
-    const totalCourse = Math.abs(level.pylonZ - level.finishZ);
+    const totalOut = level.realSite
+      ? Math.max(1, Math.hypot(level.pylonX - level.launchX, level.pylonZ - level.launchZ))
+      : Math.abs(level.pylonZ);
+    const totalBack = level.realSite
+      ? Math.max(1, Math.hypot(level.finishX - level.pylonX, level.finishZ - level.pylonZ))
+      : Math.abs(level.pylonZ - level.finishZ);
     let legProgress = 0;
-    if (isOneWay) {
+    if (level.realSite) {
+      if (racer.leg === 'out') {
+        const rem = Math.hypot(level.pylonX - racer.x, level.pylonZ - racer.z);
+        legProgress = Math.max(0, Math.min(1, 1 - rem / totalOut)) * 0.5;
+      } else if (racer.leg === 'back') {
+        const rem = Math.hypot(level.finishX - racer.x, level.finishZ - racer.z);
+        legProgress = 0.5 + Math.max(0, Math.min(1, 1 - rem / totalBack)) * 0.5;
+      } else {
+        legProgress = 1;
+      }
+    } else if (isOneWay) {
       legProgress = Math.max(0, Math.min(1, -racer.z / totalOut));
     } else if (racer.leg === 'out') {
       legProgress = Math.max(0, Math.min(1, -racer.z / totalOut)) * 0.5;
     } else if (racer.leg === 'back') {
-      legProgress = 0.5 + Math.max(0, Math.min(1, (racer.z - level.pylonZ) / totalCourse)) * 0.5;
+      legProgress = 0.5 + Math.max(0, Math.min(1, (racer.z - level.pylonZ) / totalBack)) * 0.5;
     } else {
       legProgress = 1;
     }
@@ -442,6 +456,14 @@ export class FlightHud {
       ctx.fillRect(W * 0.5 - tw * 0.5, H * 0.32 - 17, tw, 26);
       ctx.fillStyle = '#bfce72';
       ctx.fillText(bannerMsg, W * 0.5, H * 0.32);
+    }
+
+    // Subtle real-site data attribution at bottom-right
+    if (level.attribution) {
+      ctx.font = '600 10px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(235, 235, 235, 0.75)';
+      ctx.fillText(level.attribution, W - 12, H - 8);
     }
   }
 

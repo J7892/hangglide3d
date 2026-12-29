@@ -24,6 +24,7 @@ import {
   updateRacer3D,
 } from './physics.js';
 import { PILOT_SKILLS, createPilot3D, updatePilot3D } from './pilot3d.js';
+import { loadRealSite, getCachedRealSite } from './realsite.js';
 import { Renderer3D } from './renderer3d.js';
 import { FlightHud, formatTime } from './hud.js';
 
@@ -490,8 +491,8 @@ function addCta(label, onClick) {
 function resetRacers() {
   const cliffY = level.cliffY ?? CLIFF_Y;
   const dual = gameMode === 'net_2p' || gameMode === '1p_pilot';
-  Object.assign(glider, createRacer3D(dual ? -8 : 0, cliffY));
-  Object.assign(racer2, createRacer3D(8, cliffY));
+  Object.assign(glider, createRacer3D(dual ? -8 : 0, cliffY, level));
+  Object.assign(racer2, createRacer3D(8, cliffY, level));
   glider.wing = wingType;
   racer2.wing = wingType;
   racer2.ai = gameMode === '1p_pilot' ? createPilot3D(selectedPilotIdx) : null;
@@ -505,21 +506,33 @@ function resetRacers() {
   keys.left = keys.right = keys.up = keys.down = keys.glanceL = keys.glanceR = false;
 }
 
-function previewSelectedCourse() {
-  level = buildLevel(0, getDifficulty(), getCourse());
+async function previewSelectedCourse() {
+  const course = getCourse();
+  let realSiteData = null;
+  if (course.realSiteId) {
+    realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
+    // Verify course didn't change while awaiting
+    if (getCourse().id !== course.id) return;
+  }
+  level = buildLevel(0, getDifficulty(), course, realSiteData);
   seedHazardsAndThermals(level, 0, getDifficulty());
   renderer3d.buildWorld(level);
 }
 
-function loadLevelAndRebuild() {
-  level = buildLevel(levelIndex, getDifficulty(), getCourse());
+async function loadLevelAndRebuild() {
+  const course = getCourse();
+  let realSiteData = null;
+  if (course.realSiteId) {
+    realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
+  }
+  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData);
   seedHazardsAndThermals(level, levelIndex, getDifficulty());
   renderer3d.buildWorld(level);
   thermalSpawnTimer = 2.5;
   resetRacers();
 }
 
-function startNewGame() {
+async function startNewGame() {
   sidAudio.ensureContext();
   sidAudio.stopTitleMusic();
   gameMode = GAME_MODES[selectedModeIdx % GAME_MODES.length].id;
@@ -545,7 +558,7 @@ function startNewGame() {
   p2TurnTime = null;
   matchWinnerText = '';
 
-  loadLevelAndRebuild();
+  await loadLevelAndRebuild();
   state = 'playing';
   btnPause.setAttribute('aria-pressed', 'false');
   btnPause.textContent = 'PAUSE';
@@ -617,25 +630,36 @@ function launchRacers() {
   if (state !== 'playing' || glider.state !== 'ready') return;
   if (gameMode === 'net_2p' && netManager.role === 'guest') return;
 
-  const cliffY = level.cliffY ?? CLIFF_Y;
+  const isReal = Boolean(level.realSite);
+  const cliffY = isReal ? level.launchY : level.cliffY ?? CLIFF_Y;
+  const lyaw = isReal ? level.launchYaw : 0;
+  const fx = -Math.sin(lyaw);
+  const fz = -Math.cos(lyaw);
+
   glider.wing = wingType;
   const wSpec = getWingSpecs(glider);
-  const wind = getWindAt(level, CLIFF_Z);
+  const wind = getWindAt(level, isReal ? level.launchZ : CLIFF_Z);
 
   glider.state = 'flying';
-  glider.z = CLIFF_Z - 4;
+  glider.yaw = lyaw;
+  glider.x = (isReal ? level.launchX : 0) + fx * 6;
+  glider.z = (isReal ? level.launchZ : CLIFF_Z) + fz * 6;
   glider.y = cliffY + 5;
-  glider.vx = wind.wx;
-  glider.vz = -(wSpec.trimSpeed - 1) + wind.wz;
+  glider.vx = fx * (wSpec.trimSpeed - 1) + wind.wx;
+  glider.vz = fz * (wSpec.trimSpeed - 1) + wind.wz;
   glider.vy = 2.0;
 
   if (gameMode === 'net_2p' || gameMode === '1p_pilot') {
+    const rx = Math.cos(lyaw) * 10;
+    const rz = -Math.sin(lyaw) * 10;
     racer2.wing = wingType;
     racer2.state = 'flying';
-    racer2.z = CLIFF_Z - 4;
+    racer2.yaw = lyaw;
+    racer2.x = glider.x + rx;
+    racer2.z = glider.z + rz;
     racer2.y = cliffY + 5;
-    racer2.vx = wind.wx;
-    racer2.vz = -(wSpec.trimSpeed - 1) + wind.wz;
+    racer2.vx = glider.vx;
+    racer2.vz = glider.vz;
     racer2.vy = 2.0;
     if (gameMode === 'net_2p' && netManager.role === 'host') {
       netManager.send({ t: 'launch' });
@@ -705,18 +729,22 @@ function updateClouds(dt) {
     c.preStrike = false;
     c.x += (c.speedX + level.windX * 0.25) * dt;
     c.z += (c.speedZ + level.windZ * 0.25) * dt;
-    if (c.x < -VALLEY_HALF_W) {
-      c.x = -VALLEY_HALF_W;
+    const minX = level.bounds ? level.bounds.minX : -VALLEY_HALF_W;
+    const maxX = level.bounds ? level.bounds.maxX : VALLEY_HALF_W;
+    const minZ = level.bounds ? level.bounds.minZ : level.pylonZ + 30;
+    const maxZ = level.bounds ? level.bounds.maxZ : -90;
+    if (c.x < minX) {
+      c.x = minX;
       c.speedX = Math.abs(c.speedX);
-    } else if (c.x > VALLEY_HALF_W) {
-      c.x = VALLEY_HALF_W;
+    } else if (c.x > maxX) {
+      c.x = maxX;
       c.speedX = -Math.abs(c.speedX);
     }
-    if (c.z > -90) {
-      c.z = -90;
+    if (c.z > maxZ) {
+      c.z = maxZ;
       c.speedZ = -Math.abs(c.speedZ);
-    } else if (c.z < level.pylonZ + 30) {
-      c.z = level.pylonZ + 30;
+    } else if (c.z < minZ) {
+      c.z = minZ;
       c.speedZ = Math.abs(c.speedZ);
     }
 
@@ -753,8 +781,9 @@ function updateThermalsAndHazards(dt) {
   const rate = level.thermalRate || 1;
   thermalSpawnTimer -= dt * rate;
   if (thermalSpawnTimer <= 0 && level.thermals.length < maxTh) {
-    const usableMinZ = level.pylonZ + 70;
-    const usableMaxZ = -110;
+    const usableMinZ = level.bounds ? level.bounds.minZ * 0.72 : level.pylonZ + 70;
+    const usableMaxZ = level.bounds ? level.bounds.maxZ * 0.72 : -110;
+    const xSpan = level.bounds ? level.bounds.maxX * 1.44 : 380;
     let spawnX = null;
     let spawnZ = null;
     let strength = 11.5;
@@ -781,7 +810,7 @@ function updateThermalsAndHazards(dt) {
     }
 
     if (spawnX == null) {
-      const rx = (Math.random() - 0.5) * 380;
+      const rx = (Math.random() - 0.5) * xSpan;
       const rz = usableMinZ + Math.random() * (usableMaxZ - usableMinZ);
       if (clearOfSinkZone(rx, rz, radius, level)) {
         spawnX = rx;

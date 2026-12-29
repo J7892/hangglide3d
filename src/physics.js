@@ -18,15 +18,20 @@ const TAP_HOLD_DELAY = 0.25;
 const SET_SPEED_RATE = 18;
 const ZOOM_ENERGY = 0.019;
 
-export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y) {
+export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
+  const hasReal = Boolean(level?.realSite);
+  const lx = hasReal ? level.launchX + offsetX : offsetX;
+  const ly = (hasReal ? level.launchY : cliffY) + 4.5;
+  const lz = hasReal ? level.launchZ : CLIFF_Z + 8;
+  const lyaw = hasReal ? level.launchYaw : 0;
   return {
-    x: offsetX,
-    y: cliffY + 4.5,
-    z: CLIFF_Z + 8,
+    x: lx,
+    y: ly,
+    z: lz,
     vx: 0,
     vy: 0,
     vz: 0,
-    yaw: 0, // 0 = facing -Z (outbound toward Turn Pylon / Goal)
+    yaw: lyaw, // 0 = facing -Z (outbound toward Turn Pylon / Goal)
     pitch: 0,
     roll: 0,
     diveBoost: 0,
@@ -298,30 +303,38 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     racer.z += racer.vz * dt;
     racer.groundSpeed = Math.hypot(racer.vx, racer.vz);
 
-    // Keep within valley bounds gently
-    const maxX = VALLEY_HALF_W - 15;
-    if (racer.x < -maxX) {
-      racer.x = -maxX;
-      racer.vx = Math.max(0, racer.vx);
-    } else if (racer.x > maxX) {
-      racer.x = maxX;
-      racer.vx = Math.min(0, racer.vx);
+    // Keep within valley / real-site bounds gently
+    if (level.bounds) {
+      racer.x = Math.max(level.bounds.minX, Math.min(level.bounds.maxX, racer.x));
+      racer.z = Math.max(level.bounds.minZ, Math.min(level.bounds.maxZ, racer.z));
+    } else {
+      const maxX = VALLEY_HALF_W - 15;
+      if (racer.x < -maxX) {
+        racer.x = -maxX;
+        racer.vx = Math.max(0, racer.vx);
+      } else if (racer.x > maxX) {
+        racer.x = maxX;
+        racer.vx = Math.min(0, racer.vx);
+      }
+
+      const minZ = -(level.length + 120);
+      const maxZ = 150;
+      racer.z = Math.max(minZ, Math.min(maxZ, racer.z));
     }
 
-    const minZ = -(level.length + 120);
-    const maxZ = 150;
-    racer.z = Math.max(minZ, Math.min(maxZ, racer.z));
-
     // Cloudbase ceiling
-    if (racer.y > MAX_FLIGHT_Y) {
-      racer.y = MAX_FLIGHT_Y;
+    const maxFlightY = level.maxFlightY ?? MAX_FLIGHT_Y;
+    if (racer.y > maxFlightY) {
+      racer.y = maxFlightY;
       racer.vy = Math.min(0, racer.vy);
     }
 
-    // Track furthest outbound distance
-    const distFromCliff = Math.max(0, -racer.z);
-    if (racer.leg === 'out' && distFromCliff > racer.maxReachDist) {
-      racer.maxReachDist = distFromCliff;
+    // Track furthest distance from launch
+    const distFromLaunch = level.realSite
+      ? Math.hypot(racer.x - level.launchX, racer.z - level.launchZ)
+      : Math.max(0, -racer.z);
+    if (racer.leg === 'out' && distFromLaunch > racer.maxReachDist) {
+      racer.maxReachDist = distFromLaunch;
     }
 
     // "LAKE AHEAD" warning within 550 units of a lake shore
@@ -415,13 +428,13 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
     } else if (racer.leg === 'out') {
       const distPylon = Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ);
-      if (distPylon <= level.pylonRadius || racer.z <= level.pylonZ - 10) {
+      if (distPylon <= level.pylonRadius || (!level.realSite && racer.z <= level.pylonZ - 10)) {
         racer.leg = 'back';
         onRoundPylon();
       }
     } else if (racer.leg === 'back') {
       const distFinish = Math.hypot(racer.x - level.finishX, racer.z - level.finishZ);
-      if (distFinish <= level.pylonRadius + 10 || racer.z >= level.finishZ + 8) {
+      if (distFinish <= level.pylonRadius + 10 || (!level.realSite && racer.z >= level.finishZ + 8)) {
         racer.leg = 'landing';
         racer.finished = true;
         racer.finishTime = elapsedTime;
@@ -448,6 +461,24 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         racer.endReason = 'SPLASHED INTO THE LAKE!';
         onSplash(racer.x, 1.6, racer.z);
         return 'ok';
+      }
+
+      if (level.realSite) {
+        // Real terrain: safe landing on flat valley floor / LZ (low slope), crash on steep mountain faces
+        const eps = 10;
+        const slope = Math.hypot(
+          (sampleTerrainHeight(racer.x + eps, racer.z, level) - sampleTerrainHeight(racer.x - eps, racer.z, level)) / (2 * eps),
+          (sampleTerrainHeight(racer.x, racer.z + eps, level) - sampleTerrainHeight(racer.x, racer.z - eps, level)) / (2 * eps)
+        );
+        if (slope < 0.24 && racer.stallTimer <= 0 && racer.vy > -12) {
+          racer.y = terrainY + 3.0;
+          racer.vx = racer.vy = racer.vz = 0;
+          racer.roll = 0;
+          racer.pitch = 0;
+          racer.state = 'landed';
+          racer.endReason = racer.finished ? 'SAFE VALLEY LZ LANDING!' : 'SAFE VALLEY LANDING';
+          return 'landed';
+        }
       }
 
       const onFlatCliffTop =

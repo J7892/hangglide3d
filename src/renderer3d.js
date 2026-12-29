@@ -24,6 +24,7 @@ export class Renderer3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+    this.textureLoader = new THREE.TextureLoader();
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 5200);
@@ -214,6 +215,34 @@ export class Renderer3D {
   }
 
   buildTerrainMesh(level) {
+    // Real-world DEM terrain draped with satellite aerial imagery
+    if (level.realSite) {
+      const span = level.realSite.worldSpan;
+      const segs = 220;
+      const geo = new THREE.PlaneGeometry(span, span, segs, segs);
+      geo.rotateX(-Math.PI / 2);
+
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        pos.setY(i, sampleTerrainHeight(vx, vz, level));
+      }
+      geo.computeVertexNormals();
+
+      const satTex = this.textureLoader.load(level.realSite.satelliteUrl);
+      satTex.colorSpace = THREE.SRGBColorSpace;
+      satTex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+
+      const mat = new THREE.MeshStandardMaterial({
+        map: satTex,
+        roughness: 0.92,
+        metalness: 0.02,
+      });
+      this.worldGroup.add(new THREE.Mesh(geo, mat));
+      return;
+    }
+
     const cliffY = level.cliffY ?? CLIFF_Y;
     const width = WORLD_HALF_W * 2;
     const zMin = -(level.length + 460);
@@ -349,6 +378,32 @@ export class Renderer3D {
   }
 
   buildLaunchPad(level) {
+    if (level.realSite) {
+      // Mount 7 timber launch ramp positioned on the real ridge facing out over the valley
+      const ramp = new THREE.Group();
+      ramp.position.set(level.launchX, level.launchY, level.launchZ);
+      ramp.rotation.y = level.launchYaw;
+
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x7c5c3e, roughness: 0.9 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(16, 1.2, 24), deckMat);
+      deck.position.set(0, 0.5, 0);
+      ramp.add(deck);
+
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf4f1ea });
+      for (const sx of [-6.8, 6.8]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.3, 22), stripeMat);
+        stripe.position.set(sx, 0.55, 0);
+        ramp.add(stripe);
+      }
+      this.worldGroup.add(ramp);
+
+      const rx = Math.cos(level.launchYaw) * 14;
+      const rz = -Math.sin(level.launchYaw) * 14;
+      this.addWindSock(level.launchX + rx, sampleTerrainHeight(level.launchX + rx, level.launchZ + rz, level), level.launchZ + rz);
+      this.addWindSock(level.launchX - rx, sampleTerrainHeight(level.launchX - rx, level.launchZ - rz, level), level.launchZ - rz);
+      return;
+    }
+
     const cliffY = level.cliffY ?? CLIFF_Y;
     // Runway / launch ramp markers on cliff edge
     const padMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.9 });
@@ -946,15 +1001,23 @@ export class Renderer3D {
 
     // 9. Camera & Cockpit positioning
     if (state === 'title') {
-      const cliffY = level.cliffY ?? CLIFF_Y;
-      // Sweeping scenic flyover of the valley & launch cliff on title screen
       this.cockpitHolder.visible = false;
       if (this.playerThirdWing) this.playerThirdWing.visible = false;
-      const orbitZ = -260 - ((elapsed * 32) % Math.max(400, Math.min(2000, level.length - 420)));
-      const orbitX = Math.sin(elapsed * 0.18) * 140;
-      const orbitY = cliffY + 25 + Math.sin(elapsed * 0.3) * 14;
-      this.camera.position.set(orbitX, orbitY, orbitZ);
-      this.camera.lookAt(0, cliffY * 0.45, orbitZ - 260);
+      if (level.realSite) {
+        // Scenic panoramic sweep above Mount 7 looking out over the Columbia Valley
+        const ang = elapsed * 0.14;
+        const cx = level.launchX - Math.sin(level.launchYaw) * 280 + Math.cos(ang) * 240;
+        const cz = level.launchZ - Math.cos(level.launchYaw) * 280 + Math.sin(ang) * 240;
+        this.camera.position.set(cx, level.launchY + 42, cz);
+        this.camera.lookAt(level.pylonX * 0.5 + level.launchX * 0.5, level.launchY * 0.35, level.pylonZ * 0.5 + level.launchZ * 0.5);
+      } else {
+        const cliffY = level.cliffY ?? CLIFF_Y;
+        const orbitZ = -260 - ((elapsed * 32) % Math.max(400, Math.min(2000, level.length - 420)));
+        const orbitX = Math.sin(elapsed * 0.18) * 140;
+        const orbitY = cliffY + 25 + Math.sin(elapsed * 0.3) * 14;
+        this.camera.position.set(orbitX, orbitY, orbitZ);
+        this.camera.lookAt(0, cliffY * 0.45, orbitZ - 260);
+      }
     } else {
       const wingType = localRacer.wing === 'para' ? 'para' : 'hang';
       const isFpv = this.cameraMode === 'fpv';
