@@ -345,7 +345,6 @@ export const COURSES = [
     id: 'mont_st_pierre',
     label: 'MONT-SAINT-PIERRE, QC (REAL)',
     realSiteId: 'mont_st_pierre',
-    difficultyBadge: { label: 'MEDIUM', tone: 'medium' },
     def: {
       name: 'MONT-SAINT-PIERRE, QC',
       tagline: 'REAL TOPOGRAPHY · GASPÉ COASTAL CLIFFS',
@@ -370,7 +369,6 @@ export const COURSES = [
     id: 'annecy',
     label: 'LAKE ANNECY, FRANCE (REAL)',
     realSiteId: 'annecy',
-    difficultyBadge: { label: 'HARD', tone: 'hard' },
     def: {
       name: 'LAKE ANNECY, FRANCE',
       tagline: 'REAL TOPOGRAPHY · COL DE LA FORCLAZ',
@@ -395,7 +393,6 @@ export const COURSES = [
     id: 'mount7',
     label: 'MOUNT 7, GOLDEN BC (REAL)',
     realSiteId: 'mount7',
-    difficultyBadge: { label: 'EXPERT', tone: 'expert' },
     def: {
       name: 'MOUNT 7, GOLDEN BC',
       tagline: 'REAL TOPOGRAPHY · COLUMBIA VALLEY XC',
