@@ -19,6 +19,7 @@ export class Renderer3D {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
+      logarithmicDepthBuffer: true,
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -27,7 +28,7 @@ export class Renderer3D {
     this.textureLoader = new THREE.TextureLoader();
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 45000);
+    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.35, 45000);
     this.camera.rotation.order = 'YXZ';
 
     this.cameraMode = 'fpv'; // 'fpv' | 'chase'
@@ -244,6 +245,9 @@ export class Renderer3D {
         color: isGolden ? 0x1e4c68 : 0x1a5b82,
         roughness: 0.24,
         metalness: 0.35,
+        polygonOffset: true,
+        polygonOffsetFactor: 2,
+        polygonOffsetUnits: 2,
       });
       const waterMesh = new THREE.Mesh(waterGeo, waterMat);
       waterMesh.position.y = wy;
@@ -303,10 +307,15 @@ export class Renderer3D {
       geo.rotateX(-Math.PI / 2);
 
       const pos = geo.attributes.position;
+      const hasWaterPlane = typeof level.realSite.meta?.waterPlaneY === 'number';
+      const waterCutY = (level.realSite.meta?.waterY ?? 0) + 0.35;
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
         const vz = pos.getZ(i);
-        pos.setY(i, sampleTerrainHeight(vx, vz, level));
+        let vy = sampleTerrainHeight(vx, vz, level);
+        // Depress submerged lake/harbour vertices well below the 3D water plane to eliminate Z-fighting
+        if (hasWaterPlane && vy <= waterCutY) vy -= 6.0;
+        pos.setY(i, vy);
       }
       geo.computeVertexNormals();
 
