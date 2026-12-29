@@ -40,6 +40,37 @@ export async function loadRealSite(siteId) {
     heightGrid[i] = ((r * 256 + g) / 65535) * maxH;
   }
 
+  let buildings = null;
+  let buildingBoxes = null;
+  let maxBuildingTopY = 0;
+  if (meta.hasBuildings) {
+    try {
+      const bRes = await fetch(`${base}/buildings.json`);
+      if (bRes.ok) {
+        buildings = await bRes.json();
+        buildingBoxes = [];
+        for (const b of buildings) {
+          if (!Array.isArray(b.p) || b.p.length < 3) continue;
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minZ = Infinity;
+          let maxZ = -Infinity;
+          for (const pt of b.p) {
+            if (pt[0] < minX) minX = pt[0];
+            if (pt[0] > maxX) maxX = pt[0];
+            if (pt[1] < minZ) minZ = pt[1];
+            if (pt[1] > maxZ) maxZ = pt[1];
+          }
+          const topY = (b.y0 || 0) + (b.h || 10);
+          if (topY > maxBuildingTopY) maxBuildingTopY = topY;
+          buildingBoxes.push({ minX, maxX, minZ, maxZ, topY });
+        }
+      }
+    } catch {
+      // Non-fatal: site still renders terrain & landmark if buildings fail to load
+    }
+  }
+
   const satelliteUrl = `${base}/satellite.jpg`;
   const packed = {
     id: siteId,
@@ -49,6 +80,9 @@ export async function loadRealSite(siteId) {
     worldSpan: meta.worldSpan || 3200,
     satelliteUrl,
     satelliteImage: null,
+    buildings,
+    buildingBoxes,
+    maxBuildingTopY,
   };
   // Preload satellite image for 2D Mini XC Map backdrop (shares browser cache with Three.js texture)
   loadImage(satelliteUrl)

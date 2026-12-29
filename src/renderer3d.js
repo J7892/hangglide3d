@@ -233,8 +233,14 @@ export class Renderer3D {
     this.sunLight.position.copy(this.sunUnitDir).multiplyScalar(800);
     this.sunDisc.material.color.setHex(isGolden ? 0xffcf87 : 0xfff7d6);
 
-    // 1. Procedural 3D Terrain Mesh
+    // 1. Procedural 3D Terrain Mesh (+ Pre-baked 3D City Skyline & Hero Landmark on urban sites)
     this.buildTerrainMesh(level);
+    if (level.realSite?.buildings) {
+      this.buildCityBuildings(level);
+    }
+    if (level.realSite?.meta?.landmark) {
+      this.buildLandmark(level);
+    }
 
     // 2. Lakes & Shoreline Towns (valley / alpine courses)
     this.buildLakes(level);
@@ -437,9 +443,251 @@ export class Renderer3D {
     }
   }
 
+  buildCityBuildings(level) {
+    const buildings = level.realSite?.buildings;
+    if (!buildings || buildings.length === 0) return;
+
+    // Architectural palette (glass tower blue, steel silver, warm limestone, dark slate)
+    const palettes = [
+      { wallLo: [0.22, 0.30, 0.40], wallHi: [0.46, 0.62, 0.78], roof: [0.26, 0.31, 0.38] },
+      { wallLo: [0.36, 0.39, 0.44], wallHi: [0.68, 0.73, 0.79], roof: [0.34, 0.37, 0.42] },
+      { wallLo: [0.46, 0.41, 0.35], wallHi: [0.76, 0.70, 0.62], roof: [0.38, 0.35, 0.32] },
+      { wallLo: [0.20, 0.23, 0.28], wallHi: [0.40, 0.46, 0.54], roof: [0.22, 0.25, 0.30] },
+    ];
+
+    const positions = [];
+    const normals = [];
+    const colors = [];
+
+    const pushVert = (x, y, z, nx, ny, nz, r, g, b) => {
+      positions.push(x, y, z);
+      normals.push(nx, ny, nz);
+      colors.push(r, g, b);
+    };
+
+    for (const b of buildings) {
+      const pts = b.p;
+      const n = pts.length;
+      if (n < 3) continue;
+
+      const y0 = Math.max(0, (b.y0 || 0) - 1.5);
+      const y1 = (b.y0 || 0) + (b.h || 12);
+      const pal = palettes[(b.c || 0) % palettes.length];
+
+      // Determine winding order (signed area in XZ) so walls face outward
+      let area2 = 0;
+      let cx = 0;
+      let cz = 0;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const next = pts[(i + 1) % n];
+        area2 += a[0] * next[1] - next[0] * a[1];
+        cx += a[0];
+        cz += a[1];
+      }
+      cx /= n;
+      cz /= n;
+      const flip = area2 < 0;
+
+      // Extruded wall quads
+      for (let i = 0; i < n; i++) {
+        const a = flip ? pts[(i + 1) % n] : pts[i];
+        const p2 = flip ? pts[i] : pts[(i + 1) % n];
+        const ex = p2[0] - a[0];
+        const ez = p2[1] - a[1];
+        const eLen = Math.hypot(ex, ez) || 1;
+        // Outward normal in XZ
+        const nx = ez / eLen;
+        const nz = -ex / eLen;
+
+        // Subtle directional facade shade variation for crisp skyline readability
+        const shade = 0.88 + 0.12 * (nx * 0.6 + nz * 0.4);
+        const rL = pal.wallLo[0] * shade;
+        const gL = pal.wallLo[1] * shade;
+        const bL = pal.wallLo[2] * shade;
+        const rH = pal.wallHi[0] * shade;
+        const gH = pal.wallHi[1] * shade;
+        const bH = pal.wallHi[2] * shade;
+
+        // Tri 1
+        pushVert(a[0], y0, a[1], nx, 0, nz, rL, gL, bL);
+        pushVert(p2[0], y0, p2[1], nx, 0, nz, rL, gL, bL);
+        pushVert(p2[0], y1, p2[1], nx, 0, nz, rH, gH, bH);
+        // Tri 2
+        pushVert(a[0], y0, a[1], nx, 0, nz, rL, gL, bL);
+        pushVert(p2[0], y1, p2[1], nx, 0, nz, rH, gH, bH);
+        pushVert(a[0], y1, a[1], nx, 0, nz, rH, gH, bH);
+      }
+
+      // Rooftop cap (centroid triangle fan, facing +Y)
+      const [rr, rg, rb] = pal.roof;
+      for (let i = 0; i < n; i++) {
+        const a = flip ? pts[(i + 1) % n] : pts[i];
+        const p2 = flip ? pts[i] : pts[(i + 1) % n];
+        pushVert(cx, y1, cz, 0, 1, 0, rr, rg, rb);
+        pushVert(p2[0], y1, p2[1], 0, 1, 0, rr, rg, rb);
+        pushVert(a[0], y1, a[1], 0, 1, 0, rr, rg, rb);
+      }
+    }
+
+    if (positions.length === 0) return;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.22,
+      side: THREE.DoubleSide,
+    });
+    const cityMesh = new THREE.Mesh(geo, mat);
+    this.worldGroup.add(cityMesh);
+  }
+
+  buildLandmark(level) {
+    const lm = level.realSite?.meta?.landmark;
+    if (!lm) return;
+
+    if (lm.type === 'cn_tower') {
+      const s = lm.scale || 0.884; // world units per real meter
+      const tower = new THREE.Group();
+      tower.position.set(lm.x, lm.y, lm.z);
+
+      const concreteMat = new THREE.MeshStandardMaterial({
+        color: 0xd6d9de,
+        roughness: 0.76,
+        metalness: 0.08,
+      });
+      const ribMat = new THREE.MeshStandardMaterial({
+        color: 0xc2c7cf,
+        roughness: 0.8,
+        metalness: 0.08,
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x264866,
+        emissive: 0x10283e,
+        emissiveIntensity: 0.55,
+        roughness: 0.18,
+        metalness: 0.75,
+      });
+      const spireMat = new THREE.MeshStandardMaterial({
+        color: 0xf4f6f9,
+        roughness: 0.35,
+        metalness: 0.25,
+      });
+      const redMat = new THREE.MeshBasicMaterial({ color: 0xe63b2e });
+
+      // 1) Base podium & main tapered concrete shaft (0m -> 342m)
+      const shaftH = 342 * s;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(8.5 * s, 18.5 * s, shaftH, 12),
+        concreteMat
+      );
+      shaft.position.y = shaftH * 0.5;
+      tower.add(shaft);
+
+      // Iconic 3 Y-shaped structural support legs tapering up the lower shaft
+      for (let i = 0; i < 3; i++) {
+        const ang = (i * Math.PI * 2) / 3;
+        const legH = 330 * s;
+        const leg = new THREE.Mesh(
+          new THREE.BoxGeometry(6.5 * s, legH, 16 * s),
+          ribMat
+        );
+        leg.position.set(Math.sin(ang) * 9.5 * s, legH * 0.5, Math.cos(ang) * 9.5 * s);
+        leg.rotation.y = ang;
+        tower.add(leg);
+      }
+
+      // 2) Main Observation Pod (335m -> 368m) — EdgeWalk launch deck sits at 356m!
+      const podBottom = new THREE.Mesh(
+        new THREE.CylinderGeometry(24 * s, 10 * s, 11 * s, 24),
+        concreteMat
+      );
+      podBottom.position.y = 340.5 * s;
+      tower.add(podBottom);
+
+      const podGlass = new THREE.Mesh(
+        new THREE.CylinderGeometry(24.5 * s, 24.5 * s, 8 * s, 24),
+        glassMat
+      );
+      podGlass.position.y = 350 * s;
+      tower.add(podGlass);
+
+      // EdgeWalk roof ring (356m)
+      const edgeWalkDeck = new THREE.Mesh(
+        new THREE.CylinderGeometry(23 * s, 24.5 * s, 4 * s, 24),
+        concreteMat
+      );
+      edgeWalkDeck.position.y = 356 * s;
+      tower.add(edgeWalkDeck);
+
+      const podTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(9.5 * s, 21 * s, 10 * s, 24),
+        concreteMat
+      );
+      podTop.position.y = 363 * s;
+      tower.add(podTop);
+
+      // 3) Upper Shaft (368m -> 446m) + SkyPod (446m -> 456m)
+      const upperH = 78 * s;
+      const upperShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.5 * s, 8.2 * s, upperH, 12),
+        concreteMat
+      );
+      upperShaft.position.y = 368 * s + upperH * 0.5;
+      tower.add(upperShaft);
+
+      const skyPod = new THREE.Mesh(
+        new THREE.CylinderGeometry(11.5 * s, 10.5 * s, 9 * s, 18),
+        glassMat
+      );
+      skyPod.position.y = 450 * s;
+      tower.add(skyPod);
+
+      const skyCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.5 * s, 11.5 * s, 6 * s, 18),
+        concreteMat
+      );
+      skyCap.position.y = 457.5 * s;
+      tower.add(skyCap);
+
+      // 4) Broadcast Antenna Spire (460m -> 553m) + aviation beacon
+      const spireH = 93 * s;
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9 * s, 4.2 * s, spireH, 10),
+        spireMat
+      );
+      spire.position.y = 460 * s + spireH * 0.5;
+      tower.add(spire);
+
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.2 * s, 10, 8), redMat);
+      beacon.position.y = 554 * s;
+      tower.add(beacon);
+
+      this.worldGroup.add(tower);
+    }
+  }
+
   buildLaunchPad(level) {
     if (level.realSite) {
-      // Mount 7 timber launch ramp positioned on the real ridge facing out over the valley
+      if (level.realSite.meta?.landmark) {
+        // Landmark rooftop launch (e.g. CN Tower EdgeWalk): place a windsock on the rim beside launch
+        const fx = -Math.sin(level.launchYaw);
+        const fz = -Math.cos(level.launchYaw);
+        const rx = Math.cos(level.launchYaw) * 11;
+        const rz = -Math.sin(level.launchYaw) * 11;
+        this.addWindSock(
+          level.launchX + fx * 18 + rx,
+          level.launchY - 1.2,
+          level.launchZ + fz * 18 + rz
+        );
+        return;
+      }
+      // Mountain timber launch ramp positioned on the real ridge facing out over the valley
       const ramp = new THREE.Group();
       ramp.position.set(level.launchX, level.launchY, level.launchZ);
       ramp.rotation.y = level.launchYaw;

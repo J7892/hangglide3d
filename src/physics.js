@@ -21,10 +21,16 @@ const ZOOM_ENERGY = 0.019;
 
 export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
   const hasReal = Boolean(level?.realSite);
-  const lx = hasReal ? level.launchX + offsetX : offsetX;
-  const ly = (hasReal ? level.launchY : cliffY) + 4.5;
-  const lz = hasReal ? level.launchZ : CLIFF_Z + 8;
+  const isLandmark = Boolean(level?.realSite?.meta?.landmark);
   const lyaw = hasReal ? level.launchYaw : 0;
+  const fx = -Math.sin(lyaw);
+  const fz = -Math.cos(lyaw);
+  const rx = Math.cos(lyaw);
+  const rz = -Math.sin(lyaw);
+  const fwd = isLandmark ? 22 : 0;
+  const lx = hasReal ? level.launchX + fx * fwd + rx * offsetX : offsetX;
+  const ly = (hasReal ? level.launchY : cliffY) + (isLandmark ? 3.5 : 4.5);
+  const lz = hasReal ? level.launchZ + fz * fwd + rz * offsetX : CLIFF_Z + 8;
   return {
     x: lx,
     y: ly,
@@ -596,6 +602,32 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
           racer.finishTime = elapsedTime;
           onCrossFinish();
           return 'crossed_finish';
+        }
+      }
+    }
+
+    // 3D City Skyscraper collision on urban sites (fast AABB check)
+    const bBoxes = level.realSite?.buildingBoxes;
+    if (bBoxes && elapsedTime > 1.0 && racer.y <= (level.realSite.maxBuildingTopY || 0) + 3.5) {
+      const pad = 2.4;
+      for (let i = 0; i < bBoxes.length; i++) {
+        const b = bBoxes[i];
+        if (
+          racer.x >= b.minX - pad &&
+          racer.x <= b.maxX + pad &&
+          racer.z >= b.minZ - pad &&
+          racer.z <= b.maxZ + pad &&
+          racer.y - 2.2 <= b.topY
+        ) {
+          racer.vx = racer.vy = racer.vz = 0;
+          racer.state = 'crashing';
+          racer.splashed = false;
+          racer.crashDuration = 0.85;
+          racer.crashTimer = 0.85;
+          racer.crashProgress = 0;
+          racer.endReason = 'CRASHED INTO SKYSCRAPER!';
+          onCrashImpact(racer.x, racer.y, racer.z);
+          return 'ok';
         }
       }
     }

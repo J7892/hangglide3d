@@ -413,6 +413,30 @@ export const COURSES = [
       sunColor: 0xfffdf5,
     },
   },
+  {
+    id: 'toronto',
+    label: 'CN TOWER, TORONTO (3D CITY)',
+    realSiteId: 'toronto',
+    def: {
+      name: 'CN TOWER, TORONTO',
+      tagline: '3D SKYLINE · LAUNCH OFF THE EDGEWALK (356M)',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 32,
+      startThermals: 8,
+      extraThermals: 10,
+      thermalRate: 2.4,
+      stormCount: 2,
+      skyTop: 0x143e84,
+      skyHorizon: 0x9ecdf0,
+      fogColor: 0xbfd4e6,
+      groundColor: 0x3c4b58,
+      sunColor: 0xfffbf0,
+    },
+  },
 ];
 
 export const PROCEDURAL_COURSE_COUNT = 5;
@@ -456,9 +480,10 @@ export function isPointOverWater(level, x, z, margin = 0) {
 
   if (typeof meta.waterY === 'number') {
     const wy = meta.waterY;
+    const tol = typeof meta.waterTol === 'number' ? meta.waterTol : 2.6;
     const isFlatLake = (px, pz) => {
       const ch = sampleTerrainHeight(px, pz, level);
-      if (Math.abs(ch - wy) > 2.6) return false;
+      if (Math.abs(ch - wy) > tol) return false;
       const eps = 35;
       const d1 = Math.abs(sampleTerrainHeight(px + eps, pz, level) - ch);
       const d2 = Math.abs(sampleTerrainHeight(px - eps, pz, level) - ch);

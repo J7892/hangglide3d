@@ -1077,10 +1077,12 @@ function launchRacers() {
   if (gameMode === 'net_2p' && netManager.role === 'guest') return;
 
   const isReal = Boolean(level.realSite);
+  const isLandmark = Boolean(level.realSite?.meta?.landmark);
   const cliffY = isReal ? level.launchY : level.cliffY ?? CLIFF_Y;
   const lyaw = isReal ? level.launchYaw : 0;
   const fx = -Math.sin(lyaw);
   const fz = -Math.cos(lyaw);
+  const fwd = isLandmark ? 28 : 6;
 
   glider.wing = wingType;
   const wSpec = getWingSpecs(glider);
@@ -1088,9 +1090,9 @@ function launchRacers() {
 
   glider.state = 'flying';
   glider.yaw = lyaw;
-  glider.x = (isReal ? level.launchX : 0) + fx * 6;
-  glider.z = (isReal ? level.launchZ : CLIFF_Z) + fz * 6;
-  glider.y = cliffY + 5;
+  glider.x = (isReal ? level.launchX : 0) + fx * fwd;
+  glider.z = (isReal ? level.launchZ : CLIFF_Z) + fz * fwd;
+  glider.y = cliffY + (isLandmark ? 4 : 5);
   glider.vx = fx * (wSpec.trimSpeed - 1) + wind.wx;
   glider.vz = fz * (wSpec.trimSpeed - 1) + wind.wz;
   glider.vy = 2.0;
@@ -1848,17 +1850,19 @@ netManager.onMessage = async (msg) => {
     renderOverlay();
   } else if (msg.t === 'launch') {
     const isReal = Boolean(level.realSite);
+    const isLandmark = Boolean(level.realSite?.meta?.landmark);
     const cliffY = isReal ? level.launchY : level.cliffY ?? CLIFF_Y;
     const lyaw = isReal ? level.launchYaw : 0;
     const fx = -Math.sin(lyaw);
     const fz = -Math.cos(lyaw);
     const rx = Math.cos(lyaw) * 10;
     const rz = -Math.sin(lyaw) * 10;
+    const fwd = isLandmark ? 28 : 6;
 
     const wSpec = getWingSpecs(racer2);
     const wind = getWindAt(level, isReal ? level.launchZ : CLIFF_Z);
-    const baseX = (isReal ? level.launchX : 0) + fx * 6;
-    const baseZ = (isReal ? level.launchZ : CLIFF_Z) + fz * 6;
+    const baseX = (isReal ? level.launchX : 0) + fx * fwd;
+    const baseZ = (isReal ? level.launchZ : CLIFF_Z) + fz * fwd;
 
     glider.state = 'flying';
     glider.yaw = lyaw;

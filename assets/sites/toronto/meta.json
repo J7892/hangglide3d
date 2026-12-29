@@ -1,0 +1,69 @@
+{
+  "id": "toronto",
+  "name": "CN TOWER, TORONTO",
+  "tagline": "3D SKYLINE \u00b7 LAUNCH OFF THE EDGEWALK (356M)",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 2287,
+  "ty0": 2988,
+  "minElevM": 71.5,
+  "maxElevM": 189.7,
+  "worldSpan": 12500.0,
+  "worldMaxH": 104.5,
+  "speedScale": 0.45,
+  "waterY": 3.0,
+  "waterTol": 0.65,
+  "hasBuildings": true,
+  "landmark": {
+    "type": "cn_tower",
+    "x": 1573.7,
+    "y": 10.6,
+    "z": 143.1,
+    "scale": 0.884
+  },
+  "prevailingWind": {
+    "wx": 3.2,
+    "wz": -2.4
+  },
+  "cloudY": 1320,
+  "maxFlightY": 1260,
+  "launch": {
+    "lat": 43.64257,
+    "lon": -79.38705,
+    "x": 1573.7,
+    "z": 143.1,
+    "elevM": 439.5,
+    "y": 325.3,
+    "baseY": 10.6,
+    "yaw": -2.8042
+  },
+  "turnPylon": {
+    "name": "Tommy Thompson TP1",
+    "lat": 43.6285,
+    "lon": -79.342,
+    "x": 4777.2,
+    "z": 1525.5,
+    "elevM": 74.8,
+    "y": 3.0
+  },
+  "turnPylon2": {
+    "name": "Humber Bay TP2",
+    "lat": 43.6315,
+    "lon": -79.462,
+    "x": -3756.1,
+    "z": 1230.8,
+    "elevM": 74.8,
+    "y": 3.0
+  },
+  "finishPylon": {
+    "name": "Centre Island LZ",
+    "lat": 43.6208,
+    "lon": -79.3765,
+    "x": 2323.9,
+    "z": 2281.9,
+    "elevM": 76.5,
+    "y": 4.5
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}
