@@ -787,7 +787,7 @@ function updateThermalsAndHazards(dt) {
     let spawnX = null;
     let spawnZ = null;
     let strength = 11.5;
-    let radius = 78;
+    let radius = level.realSite ? 130 : 78;
 
     if (Math.random() < 0.75) {
       const openClouds = level.clouds.filter(
@@ -796,11 +796,11 @@ function updateThermalsAndHazards(dt) {
           c.z >= usableMinZ &&
           !isOverWater(level, c.z, 45) &&
           (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
-          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < 85)
+          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < (level.realSite ? 180 : 85))
       );
       if (openClouds.length > 0) {
         const picked = openClouds[Math.floor(Math.random() * openClouds.length)];
-        radius = picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
+        radius = level.realSite ? (picked.isStorm ? 150 : 130) : picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
         strength = picked.isStorm ? 16.5 : picked.inStreet ? 13.0 : 11.5;
         if (clearOfSinkZone(picked.x, picked.z, radius, level)) {
           spawnX = picked.x;

@@ -27,7 +27,7 @@ export class Renderer3D {
     this.textureLoader = new THREE.TextureLoader();
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 5200);
+    this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 12500);
     this.camera.rotation.order = 'YXZ';
 
     this.cameraMode = 'fpv'; // 'fpv' | 'chase'
@@ -68,13 +68,13 @@ export class Renderer3D {
     this.sunLight.position.set(320, 480, -400);
     this.scene.add(this.sunLight);
 
-    // Sky dome + sun disc (follows camera so long 10km courses never clip sky)
+    // Sky dome + sun disc (follows camera so long/high-altitude courses never clip sky)
     this.skyMat = this.createSkyMaterial();
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(4600, 24, 16), this.skyMat);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(11000, 24, 16), this.skyMat);
     this.scene.add(this.skyMesh);
 
     this.sunDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(140, 24),
+      new THREE.CircleGeometry(320, 24),
       new THREE.MeshBasicMaterial({ color: 0xfff7d6, fog: false })
     );
     this.scene.add(this.sunDisc);
@@ -174,7 +174,7 @@ export class Renderer3D {
     this.skyMat.uniforms.topColor.value.setHex(level.skyTop);
     this.skyMat.uniforms.horizonColor.value.setHex(level.skyHorizon);
     this.skyMat.uniforms.bottomColor.value.setHex(level.groundColor);
-    this.scene.fog = new THREE.FogExp2(level.fogColor, 0.00046);
+    this.scene.fog = new THREE.FogExp2(level.fogColor, level.realSite ? 0.00012 : 0.00046);
     this.hemiLight.color.setHex(level.skyHorizon);
     this.hemiLight.groundColor.setHex(level.groundColor);
     this.sunLight.color.setHex(level.sunColor);
@@ -457,13 +457,15 @@ export class Renderer3D {
     const group = new THREE.Group();
     group.position.set(x, groundY, z);
 
-    const height = kind === 'TURN' ? 145 : 105;
+    const isReal = Boolean(level.realSite);
+    const height = isReal ? 360 : kind === 'TURN' ? 145 : 105;
     const segments = 6;
     const segH = height / segments;
 
     for (let i = 0; i < segments; i++) {
-      const rBot = 5.5 - (i / segments) * 2.5;
-      const rTop = 5.5 - ((i + 1) / segments) * 2.5;
+      const rScale = isReal ? 2.2 : 1;
+      const rBot = (5.5 - (i / segments) * 2.5) * rScale;
+      const rTop = (5.5 - ((i + 1) / segments) * 2.5) * rScale;
       const segMat = new THREE.MeshStandardMaterial({
         color: i % 2 === 0 ? towerColor : 0xf4f1ea,
         roughness: 0.5,
@@ -475,29 +477,30 @@ export class Renderer3D {
 
     // Glowing beacon orb on top
     const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(6.5, 0),
+      new THREE.OctahedronGeometry(isReal ? 14 : 6.5, 0),
       new THREE.MeshBasicMaterial({ color: beaconColor })
     );
-    orb.position.y = height + 7;
+    orb.position.y = height + (isReal ? 14 : 7);
     group.add(orb);
 
     // Translucent vertical light beam for long-range visibility
+    const beamH = isReal ? 760 : 230;
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.2, 2.2, 230, 8, 1, true),
+      new THREE.CylinderGeometry(isReal ? 6 : 2.2, isReal ? 6 : 2.2, beamH, 8, 1, true),
       new THREE.MeshBasicMaterial({
         color: beaconColor,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.18,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
-    beam.position.y = 115;
+    beam.position.y = beamH * 0.5;
     group.add(beam);
 
     // Floating checkpoint ring around pylon
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(level.pylonRadius * 0.85, 1.4, 8, 28),
+      new THREE.TorusGeometry(level.pylonRadius * 0.85, isReal ? 3.2 : 1.4, 8, 28),
       new THREE.MeshBasicMaterial({
         color: beaconColor,
         transparent: true,
@@ -505,7 +508,7 @@ export class Renderer3D {
       })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = Math.max(45, CLIFF_Y - groundY - 10);
+    ring.position.y = isReal ? 240 : Math.max(45, CLIFF_Y - groundY - 10);
     group.add(ring);
     this.pylonRings.push({ ring, orb, kind, baseY: ring.position.y });
 
@@ -1004,12 +1007,16 @@ export class Renderer3D {
       this.cockpitHolder.visible = false;
       if (this.playerThirdWing) this.playerThirdWing.visible = false;
       if (level.realSite) {
-        // Scenic panoramic sweep above Mount 7 looking out over the Columbia Valley
-        const ang = elapsed * 0.14;
-        const cx = level.launchX - Math.sin(level.launchYaw) * 280 + Math.cos(ang) * 240;
-        const cz = level.launchZ - Math.cos(level.launchYaw) * 280 + Math.sin(ang) * 240;
-        this.camera.position.set(cx, level.launchY + 42, cz);
-        this.camera.lookAt(level.pylonX * 0.5 + level.launchX * 0.5, level.launchY * 0.35, level.pylonZ * 0.5 + level.launchZ * 0.5);
+        // Scenic panoramic sweep high above Mount 7 looking out over the Columbia Valley
+        const ang = elapsed * 0.12;
+        const cx = level.launchX - Math.sin(level.launchYaw) * 520 + Math.cos(ang) * 420;
+        const cz = level.launchZ - Math.cos(level.launchYaw) * 520 + Math.sin(ang) * 420;
+        this.camera.position.set(cx, level.launchY + 95, cz);
+        this.camera.lookAt(
+          level.pylonX * 0.55 + level.launchX * 0.45,
+          level.launchY * 0.25,
+          level.pylonZ * 0.55 + level.launchZ * 0.45
+        );
       } else {
         const cliffY = level.cliffY ?? CLIFF_Y;
         const orbitZ = -260 - ((elapsed * 32) % Math.max(400, Math.min(2000, level.length - 420)));
@@ -1118,7 +1125,7 @@ export class Renderer3D {
     this.skyMesh.position.copy(this.camera.position);
     this.sunDisc.position
       .copy(this.camera.position)
-      .addScaledVector(this.sunUnitDir, 3800);
+      .addScaledVector(this.sunUnitDir, 9000);
     this.sunDisc.lookAt(this.camera.position);
 
     this.renderer.render(this.scene, this.camera);

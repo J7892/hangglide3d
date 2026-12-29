@@ -85,8 +85,18 @@ export class FlightHud {
     const airspeed = flying ? getAirspeed(racer) : 0;
     const groundspeed = flying ? racer.groundSpeed : 0;
     const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
-    const agl = Math.max(0, Math.round((racer.y - terrainY) * 3.28)); // Feet AGL
-    const altFt = Math.max(0, Math.round(racer.y * 3.28));
+    let agl;
+    let altFt;
+    if (level.realSite?.meta) {
+      // Display authentic ASL & AGL feet scaled to the real site's elevation range
+      const m = level.realSite.meta;
+      const metersPerUnit = (m.maxElevM - m.minElevM) / (m.worldMaxH || 680);
+      altFt = Math.max(0, Math.round((m.minElevM + racer.y * metersPerUnit) * 3.28084));
+      agl = Math.max(0, Math.round((racer.y - terrainY) * metersPerUnit * 3.28084));
+    } else {
+      agl = Math.max(0, Math.round((racer.y - terrainY) * 3.28)); // Feet AGL
+      altFt = Math.max(0, Math.round(racer.y * 3.28));
+    }
 
     // --- 1. TOP COMPASS TAPE & PYLON BEARING ---
     const tapeW = Math.min(360, W * 0.44);

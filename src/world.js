@@ -476,15 +476,16 @@ export function getRidgeEffectAt(level, x, y, z) {
   if (level?.realSite?.heightGrid) {
     const h0 = sampleTerrainHeight(x, z, level);
     const agl = y - h0;
-    if (agl < 0 || agl > 68) return 0;
-    const eps = 14;
+    const ridgeCeiling = 145;
+    if (agl < 0 || agl > ridgeCeiling) return 0;
+    const eps = 36;
     const dhdx = (sampleTerrainHeight(x + eps, z, level) - sampleTerrainHeight(x - eps, z, level)) / (2 * eps);
     const dhdz = (sampleTerrainHeight(x, z + eps, level) - sampleTerrainHeight(x, z - eps, level)) / (2 * eps);
     // Wind blowing UPHILL (positive dot with elevation gradient) produces ridge lift!
     const upslope = wind.wx * dhdx + wind.wz * dhdz;
-    const prox = Math.max(0, 1 - agl / 68);
-    if (upslope > 0.08) return Math.min(11, upslope * 3.8 * prox);
-    if (upslope < -0.08) return Math.max(-5.5, upslope * 1.8 * prox);
+    const prox = Math.max(0, 1 - agl / ridgeCeiling);
+    if (upslope > 0.06) return Math.min(11.5, upslope * 4.2 * prox);
+    if (upslope < -0.06) return Math.max(-5.5, upslope * 1.8 * prox);
     return 0;
   }
 
@@ -575,7 +576,7 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
     const windSeed = Math.random() * Math.PI * 2;
 
     const clouds = [];
-    const totalClouds = def.cloudCount || 26;
+    const totalClouds = def.cloudCount || 34;
     const stormTarget = Math.max(1, Math.min(6, def.stormCount + diff.stormDelta));
     for (let i = 0; i < totalClouds; i++) {
       const isStorm = i > 2 && i < 3 + stormTarget;
@@ -584,11 +585,11 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
       clouds.push({
         id: i,
         x: cx,
-        y: cloudY + (isStorm ? 4 : (Math.random() - 0.5) * 8),
+        y: cloudY + (isStorm ? 12 : (Math.random() - 0.5) * 22),
         z: cz,
-        radius: 52 + Math.floor(Math.random() * 22),
-        speedX: (Math.random() - 0.5) * 2.0,
-        speedZ: (Math.random() - 0.5) * 2.0,
+        radius: 130 + Math.floor(Math.random() * 55),
+        speedX: (Math.random() - 0.5) * 2.5,
+        speedZ: (Math.random() - 0.5) * 2.5,
         isStorm,
         inStreet: i >= 10 && i <= 12,
         darkness: isStorm ? 0.25 + Math.random() * 0.3 : 0,
@@ -596,7 +597,7 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
         cycleSpeed: isStorm ? 0.06 : 0.035,
         phase: Math.random() * Math.PI * 2,
         preStrike: false,
-        dangerRadius: 60,
+        dangerRadius: 150,
       });
     }
 
@@ -615,7 +616,7 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
       pylonZ: meta.turnPylon.z,
       finishX: meta.finishPylon.x,
       finishZ: meta.finishPylon.z,
-      pylonRadius: 72,
+      pylonRadius: 135,
       bounds: { minX: -halfSpan, maxX: halfSpan, minZ: -halfSpan, maxZ: halfSpan },
       lakes: [],
       towns: [],
@@ -777,17 +778,17 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     level.thermals = [];
 
     // Iconic Mount 7 "House Thermal" right out in front of launch over the west slope
-    const lx = level.launchX - Math.sin(level.launchYaw) * 190;
-    const lz = level.launchZ - Math.cos(level.launchYaw) * 190;
-    const house = createThermalAt(lx, lz, level, 13.5, 88, true);
+    const lx = level.launchX - Math.sin(level.launchYaw) * 340;
+    const lz = level.launchZ - Math.cos(level.launchYaw) * 340;
+    const house = createThermalAt(lx, lz, level, 13.5, 135, true);
     house.life = 999;
     level.thermals.push(house);
 
-    const targetCount = Math.max(6, 10 + diff.initialThermalsDelta);
+    const targetCount = Math.max(8, 12 + diff.initialThermalsDelta);
     for (const c of level.clouds) {
       if (level.thermals.length >= targetCount) break;
-      if (!clearOfSinkZone(c.x, c.z, 82, level)) continue;
-      level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 84, true));
+      if (!clearOfSinkZone(c.x, c.z, 130, level)) continue;
+      level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 130, true));
     }
     return;
   }

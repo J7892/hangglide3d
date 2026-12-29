@@ -367,10 +367,11 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
     }
 
-    // Storm clouds & lightning (upper half of sky: y >= CLIFF_Y)
+    // Storm clouds & lightning (upper sky beneath dark storm clouds)
     let nearestStorm = null;
     let nearestDist = Infinity;
-    if (racer.y >= CLIFF_Y) {
+    const stormFloor = level.realSite ? (level.cloudY || 820) * 0.65 : CLIFF_Y;
+    if (racer.y >= stormFloor) {
       for (const cloud of level.clouds) {
         if (!cloud.isStorm || cloud.darkness < 0.72) continue;
         const d = Math.hypot(racer.x - cloud.x, racer.z - cloud.z);
