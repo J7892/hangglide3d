@@ -195,16 +195,78 @@ class FlightAudio {
 
   startTitleMusic() {
     if (this.muted || this.musicTimer || !this.ensureContext()) return;
-    const lead = [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 392.0];
-    const bass = [130.81, 130.81, 164.81, 164.81, 196.0, 196.0, 146.83, 196.0];
+    // Modern airy soaring soundtrack: warm filtered pad chords + delicate sky chimes
+    const chords = [
+      { bass: 130.81, pad: [261.63, 329.63, 392.0, 493.88, 587.33], chime: [783.99, 987.77, 1174.66] }, // Cmaj9
+      { bass: 110.0, pad: [220.0, 261.63, 329.63, 392.0, 493.88], chime: [659.25, 783.99, 987.77] }, // Am9
+      { bass: 87.31, pad: [174.61, 261.63, 329.63, 392.0, 440.0], chime: [659.25, 880.0, 1046.5] }, // Fmaj9
+      { bass: 98.0, pad: [196.0, 261.63, 329.63, 392.0, 440.0], chime: [587.33, 783.99, 987.77] }, // G6sus4
+    ];
+
     this.musicStep = 0;
-    this.musicTimer = window.setInterval(() => {
+
+    const playPadChord = () => {
       if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-      const i = this.musicStep % lead.length;
-      this.playTone(lead[i], 0.14, 'square', 0.09, 0);
-      this.playTone(bass[i], 0.16, 'triangle', 0.12, 0);
+      const chord = chords[this.musicStep % chords.length];
+      const now = this.ctx.currentTime;
+      const dur = 3.4;
+
+      // Low-pass filter for warm, silky modern pad tone
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(620, now);
+      filter.frequency.linearRampToValueAtTime(1150, now + dur * 0.45);
+      filter.frequency.linearRampToValueAtTime(520, now + dur);
+
+      const chordGain = this.ctx.createGain();
+      chordGain.gain.setValueAtTime(0.0001, now);
+      chordGain.gain.linearRampToValueAtTime(0.16, now + 0.9);
+      chordGain.gain.setValueAtTime(0.14, now + dur - 1.0);
+      chordGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      filter.connect(chordGain);
+      chordGain.connect(this.master);
+
+      // Warm sub-bass root
+      const sub = this.ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(chord.bass, now);
+      sub.connect(filter);
+      sub.start(now);
+      sub.stop(now + dur + 0.05);
+
+      // Soft slightly-detuned pad voices
+      chord.pad.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.detune.setValueAtTime((idx - 2) * 4.5, now);
+        osc.connect(filter);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+      });
+
+      // Gentle sunlit sky chimes drifting over the pad
+      chord.chime.forEach((freq, idx) => {
+        const t = now + 0.45 + idx * 0.85;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.045, t + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(t);
+        osc.stop(t + 1.4);
+      });
+
       this.musicStep++;
-    }, 185);
+    };
+
+    playPadChord();
+    this.musicTimer = window.setInterval(playPadChord, 3100);
   }
 
   stopTitleMusic() {
