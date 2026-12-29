@@ -74,6 +74,33 @@ const WING_KEY = 'hangglider3d_wing';
 const UNITS_KEY = 'hangglider3d_units';
 const CONTROLS_KEY = 'hangglider3d_controls';
 const INVERTED_KEY = 'hangglider3d_inverted';
+const DIFF_KEY = 'hangglider3d_diff';
+const WIND_KEY = 'hangglider3d_wind';
+const TIME_KEY = 'hangglider3d_time';
+const VARIO_KEY = 'hangglider3d_vario';
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, val) {
+  try {
+    localStorage.setItem(key, String(val));
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+}
+
+function readIndexStorage(key, maxLen, fallback) {
+  const raw = readStorage(key);
+  if (raw === null) return fallback;
+  const n = Number.parseInt(raw, 10);
+  return Number.isInteger(n) && n >= 0 && n < maxLen ? n : fallback;
+}
 
 const GAME_MODES = [
   { id: '1p_time', label: '1P ELAPSED TIME' },
@@ -121,24 +148,32 @@ function getSimSpeed() {
   if (gameMode === 'net_2p') return 1;
   return SIM_SPEEDS[simSpeedIdx % SIM_SPEEDS.length];
 }
-let selectedDiffIdx = 1;
-let selectedWindIdx = 1; // 0: LIGHT, 1: MODERATE, 2: STRONG
-let selectedTimeIdx = 0; // 0: MIDDAY, 1: GOLDEN HOUR
+let selectedDiffIdx = readIndexStorage(DIFF_KEY, DIFFICULTIES.length, 1);
+let selectedWindIdx = readIndexStorage(WIND_KEY, WIND_LEVELS.length, 1); // 0: LIGHT, 1: MODERATE, 2: STRONG
+let selectedTimeIdx = readIndexStorage(TIME_KEY, TIME_OF_DAY.length, 0); // 0: MIDDAY, 1: GOLDEN HOUR
 let selectedCourseIdx = 0;
 let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
 let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
-let varioMode = false;
+let varioMode = readStorage(VARIO_KEY) === 'true';
 let endlessMode = false;
-let wingType = localStorage.getItem(WING_KEY) === 'para' ? 'para' : 'hang';
-let speedUnits = localStorage.getItem(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
-let controlMode = localStorage.getItem(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
+let wingType = readStorage(WING_KEY) === 'para' ? 'para' : 'hang';
+let speedUnits = readStorage(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
+let controlMode = readStorage(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
 // Default to inverted pitch (Up = Dive, Down = Flare)
-let invertedPitch = localStorage.getItem(INVERTED_KEY) !== 'false';
+let invertedPitch = readStorage(INVERTED_KEY) !== 'false';
 let showMiniMap = true;
 
 let levelIndex = 0;
-let level = buildLevel(0, DIFFICULTIES[1]);
-seedHazardsAndThermals(level, 0, DIFFICULTIES[1]);
+let level = buildLevel(
+  0,
+  DIFFICULTIES[selectedDiffIdx],
+  COURSES[0],
+  null,
+  null,
+  WIND_LEVELS[selectedWindIdx],
+  TIME_OF_DAY[selectedTimeIdx]
+);
+seedHazardsAndThermals(level, 0, DIFFICULTIES[selectedDiffIdx]);
 renderer3d.buildWorld(level);
 
 const glider = createRacer3D(0);
@@ -444,6 +479,7 @@ function getTitleMenuItems() {
       val: getDifficulty().label,
       onChange: (dir) => {
         selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
+        writeStorage(DIFF_KEY, selectedDiffIdx);
         sidAudio.playTurn();
         renderOverlay();
       },
@@ -454,6 +490,7 @@ function getTitleMenuItems() {
       val: getWindLevel().label,
       onChange: (dir) => {
         selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
+        writeStorage(WIND_KEY, selectedWindIdx);
         sidAudio.playTurn();
         renderOverlay();
       },
@@ -464,6 +501,7 @@ function getTitleMenuItems() {
       val: getTimeOfDay().label,
       onChange: (dir) => {
         selectedTimeIdx = (selectedTimeIdx + dir + TIME_OF_DAY.length) % TIME_OF_DAY.length;
+        writeStorage(TIME_KEY, selectedTimeIdx);
         sidAudio.playTurn();
         previewSelectedCourse();
         renderOverlay();
@@ -475,6 +513,7 @@ function getTitleMenuItems() {
       val: varioMode ? 'ON (AUDIO)' : 'OFF',
       onChange: () => {
         varioMode = !varioMode;
+        writeStorage(VARIO_KEY, varioMode);
         sidAudio.playTurn();
         renderOverlay();
       },
