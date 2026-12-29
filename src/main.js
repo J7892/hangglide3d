@@ -8,6 +8,7 @@ import {
   COURSES,
   DIFFICULTIES,
   LEVELS,
+  ROUTES,
   VALLEY_HALF_W,
   buildLevel,
   clearOfSinkZone,
@@ -99,6 +100,7 @@ let menuFocusIdx = 0;
 let gameMode = GAME_MODES[0].id;
 let selectedDiffIdx = 1;
 let selectedCourseIdx = 0;
+let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
 let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
 let varioMode = false;
 let endlessMode = false;
@@ -144,6 +146,18 @@ function getDifficulty() {
 
 function getCourse() {
   return COURSES[selectedCourseIdx % COURSES.length];
+}
+
+function getRoute() {
+  return ROUTES[selectedRouteIdx % ROUTES.length];
+}
+
+function syncDefaultRouteForCourse() {
+  const c = getCourse();
+  // Keep FREE FLIGHT if the user explicitly picked it; otherwise adopt the course's natural route
+  if (getRoute().id !== 'free') {
+    selectedRouteIdx = c.def?.oneWay ? 1 : 0;
+  }
 }
 
 function getPilotSkill() {
@@ -323,6 +337,17 @@ function renderOverlay() {
         val: getCourse().label,
         action: () => {
           selectedCourseIdx = (selectedCourseIdx + 1) % COURSES.length;
+          syncDefaultRouteForCourse();
+          sidAudio.playTurn();
+          previewSelectedCourse();
+          renderOverlay();
+        },
+      },
+      {
+        label: 'ROUTE',
+        val: getRoute().label,
+        action: () => {
+          selectedRouteIdx = (selectedRouteIdx + 1) % ROUTES.length;
           sidAudio.playTurn();
           previewSelectedCourse();
           renderOverlay();
@@ -426,6 +451,8 @@ function renderOverlay() {
     const isGuest = gameMode === 'net_2p' && netManager.role === 'guest';
     if (isGuest) {
       addStat('WAITING FOR HOST...', 'accent');
+    } else if (level.freeFlight) {
+      addCta('FLY AGAIN (SPACE)', continueAfterSummary);
     } else if (lives <= 0 || gameMode === 'net_2p') {
       addCta('FLY AGAIN (SPACE)', startNewGame);
     } else {
@@ -511,10 +538,9 @@ async function previewSelectedCourse() {
   let realSiteData = null;
   if (course.realSiteId) {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
-    // Verify course didn't change while awaiting
     if (getCourse().id !== course.id) return;
   }
-  level = buildLevel(0, getDifficulty(), course, realSiteData);
+  level = buildLevel(0, getDifficulty(), course, realSiteData, getRoute().id);
   seedHazardsAndThermals(level, 0, getDifficulty());
   renderer3d.buildWorld(level);
 }
@@ -525,7 +551,7 @@ async function loadLevelAndRebuild() {
   if (course.realSiteId) {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
   }
-  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData);
+  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData, getRoute().id);
   seedHazardsAndThermals(level, levelIndex, getDifficulty());
   renderer3d.buildWorld(level);
   thermalSpawnTimer = 2.5;
@@ -667,7 +693,11 @@ function launchRacers() {
   }
 
   sidAudio.playTurn();
-  const objective = level.oneWay ? 'RACE TO GOAL!' : 'RACE TO THE TURN PYLON!';
+  const objective = level.freeFlight
+    ? 'FREE FLIGHT — EXPLORE THE SKY!'
+    : level.oneWay
+      ? 'RACE TO GOAL!'
+      : 'RACE TO THE TURN PYLON!';
   showBanner(gameMode === '2p_turn' ? `PLAYER ${turnPlayer}: ${objective}` : objective, 2.4);
   announce('Launched!');
 }
@@ -787,7 +817,7 @@ function updateThermalsAndHazards(dt) {
     let spawnX = null;
     let spawnZ = null;
     let strength = 11.5;
-    let radius = level.realSite ? 130 : 78;
+    let radius = level.realSite ? 210 : 78;
 
     if (Math.random() < 0.75) {
       const openClouds = level.clouds.filter(
@@ -796,11 +826,11 @@ function updateThermalsAndHazards(dt) {
           c.z >= usableMinZ &&
           !isOverWater(level, c.z, 45) &&
           (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
-          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < (level.realSite ? 180 : 85))
+          !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < (level.realSite ? 300 : 85))
       );
       if (openClouds.length > 0) {
         const picked = openClouds[Math.floor(Math.random() * openClouds.length)];
-        radius = level.realSite ? (picked.isStorm ? 150 : 130) : picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
+        radius = level.realSite ? (picked.isStorm ? 250 : 210) : picked.isStorm ? 92 : picked.inStreet ? 84 : 78;
         strength = picked.isStorm ? 16.5 : picked.inStreet ? 13.0 : 11.5;
         if (clearOfSinkZone(picked.x, picked.z, radius, level)) {
           spawnX = picked.x;
@@ -1005,8 +1035,8 @@ function handleFlightOutcomes(localStatus) {
         summaryTone = 'accent';
       }
       summaryReason = lr.endReason;
-      lives -= 1;
-      state = lives <= 0 ? 'game_over' : 'flight_summary';
+      if (!level.freeFlight) lives -= 1;
+      state = !level.freeFlight && lives <= 0 ? 'game_over' : 'flight_summary';
       renderOverlay();
     }
   }
@@ -1283,7 +1313,7 @@ window.addEventListener('keydown', (e) => {
   sidAudio.ensureContext();
 
   if (state === 'title') {
-    const totalRows = GAME_MODES.length + 7;
+    const totalRows = GAME_MODES.length + 8;
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
       menuFocusIdx = (menuFocusIdx - 1 + totalRows) % totalRows;
       if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
@@ -1303,15 +1333,19 @@ window.addEventListener('keydown', (e) => {
       const mLen = GAME_MODES.length;
       if (menuFocusIdx === mLen) {
         selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
+        syncDefaultRouteForCourse();
         previewSelectedCourse();
       } else if (menuFocusIdx === mLen + 1) {
+        selectedRouteIdx = (selectedRouteIdx + dir + ROUTES.length) % ROUTES.length;
+        previewSelectedCourse();
+      } else if (menuFocusIdx === mLen + 2) {
         selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
-      } else if (menuFocusIdx === mLen + 2) varioMode = !varioMode;
-      else if (menuFocusIdx === mLen + 3) {
+      } else if (menuFocusIdx === mLen + 3) varioMode = !varioMode;
+      else if (menuFocusIdx === mLen + 4) {
         selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
-      } else if (menuFocusIdx === mLen + 4) endlessMode = !endlessMode;
-      else if (menuFocusIdx === mLen + 5) toggleControlMode();
-      else if (menuFocusIdx === mLen + 6) toggleInvertedPitch();
+      } else if (menuFocusIdx === mLen + 5) endlessMode = !endlessMode;
+      else if (menuFocusIdx === mLen + 6) toggleControlMode();
+      else if (menuFocusIdx === mLen + 7) toggleInvertedPitch();
       sidAudio.playTurn();
       renderOverlay();
       return;

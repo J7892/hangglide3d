@@ -138,27 +138,30 @@ export class FlightHud {
       }
     }
 
-    // Target Pylon bearing chevron on compass tape
+    // Target Pylon bearing chevron on compass tape (hidden in Free Flight)
+    const isFree = Boolean(level.freeFlight);
     const targetX = racer.leg === 'out' ? level.pylonX : level.finishX;
     const targetZ = racer.leg === 'out' ? level.pylonZ : level.finishZ;
     const dxT = targetX - racer.x;
     const dzT = targetZ - racer.z;
     const distToTarget = Math.round(Math.hypot(dxT, dzT));
-    // World bearing to target in yaw space (yaw=0 is -Z, +x is yaw=-PI/2)
-    const targetYaw = Math.atan2(-dxT, -dzT);
-    const relYaw = normalizeAngle(racer.yaw - targetYaw); // >0 means target is to the right
-    const relDeg = (relYaw * 180) / Math.PI;
-    const clampedDeg = Math.max(-58, Math.min(58, relDeg));
-    const markerX = W * 0.5 + clampedDeg * pxPerDeg;
     const targetColor = racer.leg === 'out' ? '#67b6bd' : '#94e089';
 
-    ctx.fillStyle = targetColor;
-    ctx.beginPath();
-    ctx.moveTo(markerX, tapeY + 28);
-    ctx.lineTo(markerX - 6, tapeY + 18);
-    ctx.lineTo(markerX + 6, tapeY + 18);
-    ctx.closePath();
-    ctx.fill();
+    if (!isFree) {
+      const targetYaw = Math.atan2(-dxT, -dzT);
+      const relYaw = normalizeAngle(racer.yaw - targetYaw);
+      const relDeg = (relYaw * 180) / Math.PI;
+      const clampedDeg = Math.max(-58, Math.min(58, relDeg));
+      const markerX = W * 0.5 + clampedDeg * pxPerDeg;
+
+      ctx.fillStyle = targetColor;
+      ctx.beginPath();
+      ctx.moveTo(markerX, tapeY + 28);
+      ctx.lineTo(markerX - 6, tapeY + 18);
+      ctx.lineTo(markerX + 6, tapeY + 18);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Opponent pip on compass tape in Network 2P
     if (showRemote && remoteRacer && remoteRacer.state !== 'crashed') {
@@ -181,8 +184,9 @@ export class FlightHud {
 
     // Waypoint distance & leg pill below compass
     const isOneWay = Boolean(level.oneWay);
-    const legLabel =
-      racer.leg === 'out'
+    const legLabel = isFree
+      ? 'FREE FLIGHT'
+      : racer.leg === 'out'
         ? isOneWay
           ? `GOAL  ${distToTarget}M`
           : `TURN PYLON  ${distToTarget}M`
@@ -193,54 +197,55 @@ export class FlightHud {
             : 'TIME STOPPED — LAND SAFELY';
     ctx.font = '700 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = isOneWay ? '#94e089' : targetColor;
+    ctx.fillStyle = isFree ? '#67b6bd' : isOneWay ? '#94e089' : targetColor;
     ctx.fillText(legLabel, W * 0.5, tapeY + 49);
 
-    // Leg progress bar (with blue lake segments shown)
-    const totalOut = level.realSite
-      ? Math.max(1, Math.hypot(level.pylonX - level.launchX, level.pylonZ - level.launchZ))
-      : Math.abs(level.pylonZ);
-    const totalBack = level.realSite
-      ? Math.max(1, Math.hypot(level.finishX - level.pylonX, level.finishZ - level.pylonZ))
-      : Math.abs(level.pylonZ - level.finishZ);
-    let legProgress = 0;
-    if (level.realSite) {
-      if (racer.leg === 'out') {
-        const rem = Math.hypot(level.pylonX - racer.x, level.pylonZ - racer.z);
-        legProgress = Math.max(0, Math.min(1, 1 - rem / totalOut)) * 0.5;
+    // Leg progress bar (hidden in Free Flight)
+    if (!isFree) {
+      const totalOut = level.realSite
+        ? Math.max(1, Math.hypot(level.pylonX - level.launchX, level.pylonZ - level.launchZ))
+        : Math.abs(level.pylonZ);
+      const totalBack = level.realSite
+        ? Math.max(1, Math.hypot(level.finishX - level.pylonX, level.finishZ - level.pylonZ))
+        : Math.abs(level.pylonZ - level.finishZ);
+      let legProgress = 0;
+      if (level.realSite) {
+        if (racer.leg === 'out') {
+          const rem = Math.hypot(level.pylonX - racer.x, level.pylonZ - racer.z);
+          legProgress = Math.max(0, Math.min(1, 1 - rem / totalOut)) * 0.5;
+        } else if (racer.leg === 'back') {
+          const rem = Math.hypot(level.finishX - racer.x, level.finishZ - racer.z);
+          legProgress = 0.5 + Math.max(0, Math.min(1, 1 - rem / totalBack)) * 0.5;
+        } else {
+          legProgress = 1;
+        }
+      } else if (isOneWay) {
+        legProgress = Math.max(0, Math.min(1, -racer.z / totalOut));
+      } else if (racer.leg === 'out') {
+        legProgress = Math.max(0, Math.min(1, -racer.z / totalOut)) * 0.5;
       } else if (racer.leg === 'back') {
-        const rem = Math.hypot(level.finishX - racer.x, level.finishZ - racer.z);
-        legProgress = 0.5 + Math.max(0, Math.min(1, 1 - rem / totalBack)) * 0.5;
+        legProgress = 0.5 + Math.max(0, Math.min(1, (racer.z - level.pylonZ) / totalBack)) * 0.5;
       } else {
         legProgress = 1;
       }
-    } else if (isOneWay) {
-      legProgress = Math.max(0, Math.min(1, -racer.z / totalOut));
-    } else if (racer.leg === 'out') {
-      legProgress = Math.max(0, Math.min(1, -racer.z / totalOut)) * 0.5;
-    } else if (racer.leg === 'back') {
-      legProgress = 0.5 + Math.max(0, Math.min(1, (racer.z - level.pylonZ) / totalBack)) * 0.5;
-    } else {
-      legProgress = 1;
-    }
-    ctx.fillStyle = 'rgba(20, 24, 34, 0.72)';
-    ctx.fillRect(tapeX, tapeY + 55, tapeW, 5);
+      ctx.fillStyle = 'rgba(20, 24, 34, 0.72)';
+      ctx.fillRect(tapeX, tapeY + 55, tapeW, 5);
 
-    // Draw lakes on the progress bar so pilot can plan crossings
-    if (level.lakes && level.lakes.length > 0) {
-      ctx.fillStyle = '#2d93b8';
-      for (const lake of level.lakes) {
-        const f0 = Math.max(0, Math.min(1, lake.d0 / totalOut)) * (isOneWay ? 1 : 0.5);
-        const f1 = Math.max(0, Math.min(1, lake.d1 / totalOut)) * (isOneWay ? 1 : 0.5);
-        ctx.fillRect(tapeX + tapeW * f0, tapeY + 55, Math.max(3, tapeW * (f1 - f0)), 5);
+      if (level.lakes && level.lakes.length > 0) {
+        ctx.fillStyle = '#2d93b8';
+        for (const lake of level.lakes) {
+          const f0 = Math.max(0, Math.min(1, lake.d0 / totalOut)) * (isOneWay ? 1 : 0.5);
+          const f1 = Math.max(0, Math.min(1, lake.d1 / totalOut)) * (isOneWay ? 1 : 0.5);
+          ctx.fillRect(tapeX + tapeW * f0, tapeY + 55, Math.max(3, tapeW * (f1 - f0)), 5);
+        }
       }
-    }
 
-    ctx.fillStyle = isOneWay ? '#94e089' : targetColor;
-    ctx.fillRect(tapeX, tapeY + 55, tapeW * legProgress, 5);
-    if (!isOneWay) {
-      ctx.fillStyle = '#bfce72';
-      ctx.fillRect(tapeX + tapeW * 0.5 - 1, tapeY + 53, 2, 9);
+      ctx.fillStyle = isOneWay ? '#94e089' : targetColor;
+      ctx.fillRect(tapeX, tapeY + 55, tapeW * legProgress, 5);
+      if (!isOneWay) {
+        ctx.fillStyle = '#bfce72';
+        ctx.fillRect(tapeX + tapeW * 0.5 - 1, tapeY + 53, 2, 9);
+      }
     }
 
     // --- 2. LEFT INSTRUMENT PANEL (AS / GS / WIND) ---
@@ -329,8 +334,9 @@ export class FlightHud {
 
     // Lives / Mode / Difficulty
     ctx.textAlign = 'right';
-    const statusTag =
-      gameMode === '1p_time'
+    const statusTag = isFree
+      ? 'FREE'
+      : gameMode === '1p_time'
         ? `GLD:${lives}`
         : gameMode === '1p_pilot'
           ? `VS ${pilotSkillLabel || 'AI'}`

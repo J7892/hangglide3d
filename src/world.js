@@ -9,6 +9,12 @@ export const MAX_FLIGHT_Y = CLOUD_Y - 12; // Cannot fly above cloudbase
 export const VALLEY_HALF_W = 460; // Playable valley corridor width
 export const WORLD_HALF_W = 680; // Full terrain mesh half-width (canyon walls outside valley)
 
+export const ROUTES = [
+  { id: 'out_back', label: 'OUT & RETURN' },
+  { id: 'one_way', label: 'OUT TO GOAL' },
+  { id: 'free', label: 'FREE FLIGHT' },
+];
+
 export const DIFFICULTIES = [
   {
     id: 'easy',
@@ -476,16 +482,16 @@ export function getRidgeEffectAt(level, x, y, z) {
   if (level?.realSite?.heightGrid) {
     const h0 = sampleTerrainHeight(x, z, level);
     const agl = y - h0;
-    const ridgeCeiling = 145;
+    const ridgeCeiling = 260;
     if (agl < 0 || agl > ridgeCeiling) return 0;
-    const eps = 36;
+    const eps = 65;
     const dhdx = (sampleTerrainHeight(x + eps, z, level) - sampleTerrainHeight(x - eps, z, level)) / (2 * eps);
     const dhdz = (sampleTerrainHeight(x, z + eps, level) - sampleTerrainHeight(x, z - eps, level)) / (2 * eps);
     // Wind blowing UPHILL (positive dot with elevation gradient) produces ridge lift!
     const upslope = wind.wx * dhdx + wind.wz * dhdz;
     const prox = Math.max(0, 1 - agl / ridgeCeiling);
-    if (upslope > 0.06) return Math.min(11.5, upslope * 4.2 * prox);
-    if (upslope < -0.06) return Math.max(-5.5, upslope * 1.8 * prox);
+    if (upslope > 0.05) return Math.min(11.5, upslope * 4.5 * prox);
+    if (upslope < -0.05) return Math.max(-5.5, upslope * 1.8 * prox);
     return 0;
   }
 
@@ -549,16 +555,31 @@ export function clearOfSinkZone(tx, tz, radius, level) {
   return true;
 }
 
-export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[0], realSiteData = null) {
+export function buildLevel(
+  levelIndex,
+  diff = DIFFICULTIES[1],
+  course = COURSES[0],
+  realSiteData = null,
+  routeMode = null
+) {
   const single = course?.def;
   const baseDef = single || LEVELS[levelIndex % LEVELS.length];
   const extra = single ? 0 : Math.max(0, levelIndex - 2);
+  const resolvedRoute = routeMode || (baseDef.oneWay ? 'one_way' : 'out_back');
+  const isOneWay = resolvedRoute === 'one_way';
+  const isFreeFlight = resolvedRoute === 'free';
+  const baseLen = single ? (single.length ?? 2600) : Math.min(4800, baseDef.length + extra * 300);
+  const goalDist = baseDef.goalDist ?? baseLen - 120;
   const def = {
     ...baseDef,
     id: levelIndex + 1,
     tier: single ? single.tier : levelIndex,
     cliffY: baseDef.cliffY ?? CLIFF_Y,
-    length: single ? (single.length ?? 2600) : Math.min(4800, baseDef.length + extra * 300),
+    oneWay: isOneWay,
+    freeFlight: isFreeFlight,
+    routeMode: resolvedRoute,
+    goalDist,
+    length: isOneWay && !baseDef.oneWay ? goalDist + 480 : baseLen,
     stormCount: baseDef.stormCount + Math.min(6, extra),
     mountainCount: Math.min(4, (baseDef.mountainCount || 2) + Math.floor(extra / 2)),
     chargeDuration: baseDef.chargeDuration ?? 1.9,
@@ -568,15 +589,15 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
   if (course?.realSiteId && realSiteData) {
     const meta = realSiteData.meta;
     const halfSpan = realSiteData.worldSpan * 0.48;
-    const cloudY = meta.cloudY || 275;
-    const maxFlightY = meta.maxFlightY || 262;
+    const cloudY = meta.cloudY || 2250;
+    const maxFlightY = meta.maxFlightY || 2180;
     // Prevailing westerly valley wind blowing gently up Mount 7's west face!
     const windX = 3 + Math.random() * 3.5;
     const windZ = (Math.random() - 0.5) * 4.0;
     const windSeed = Math.random() * Math.PI * 2;
 
     const clouds = [];
-    const totalClouds = def.cloudCount || 34;
+    const totalClouds = def.cloudCount || 36;
     const stormTarget = Math.max(1, Math.min(6, def.stormCount + diff.stormDelta));
     for (let i = 0; i < totalClouds; i++) {
       const isStorm = i > 2 && i < 3 + stormTarget;
@@ -585,9 +606,9 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
       clouds.push({
         id: i,
         x: cx,
-        y: cloudY + (isStorm ? 12 : (Math.random() - 0.5) * 22),
+        y: cloudY + (isStorm ? 25 : (Math.random() - 0.5) * 45),
         z: cz,
-        radius: 130 + Math.floor(Math.random() * 55),
+        radius: 260 + Math.floor(Math.random() * 110),
         speedX: (Math.random() - 0.5) * 2.5,
         speedZ: (Math.random() - 0.5) * 2.5,
         isStorm,
@@ -597,7 +618,7 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
         cycleSpeed: isStorm ? 0.06 : 0.035,
         phase: Math.random() * Math.PI * 2,
         preStrike: false,
-        dangerRadius: 150,
+        dangerRadius: 290,
       });
     }
 
@@ -616,7 +637,7 @@ export function buildLevel(levelIndex, diff = DIFFICULTIES[1], course = COURSES[
       pylonZ: meta.turnPylon.z,
       finishX: meta.finishPylon.x,
       finishZ: meta.finishPylon.z,
-      pylonRadius: 135,
+      pylonRadius: 240,
       bounds: { minX: -halfSpan, maxX: halfSpan, minZ: -halfSpan, maxZ: halfSpan },
       lakes: [],
       towns: [],
@@ -778,17 +799,17 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     level.thermals = [];
 
     // Iconic Mount 7 "House Thermal" right out in front of launch over the west slope
-    const lx = level.launchX - Math.sin(level.launchYaw) * 340;
-    const lz = level.launchZ - Math.cos(level.launchYaw) * 340;
-    const house = createThermalAt(lx, lz, level, 13.5, 135, true);
+    const lx = level.launchX - Math.sin(level.launchYaw) * 520;
+    const lz = level.launchZ - Math.cos(level.launchYaw) * 520;
+    const house = createThermalAt(lx, lz, level, 13.5, 220, true);
     house.life = 999;
     level.thermals.push(house);
 
-    const targetCount = Math.max(8, 12 + diff.initialThermalsDelta);
+    const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
     for (const c of level.clouds) {
       if (level.thermals.length >= targetCount) break;
-      if (!clearOfSinkZone(c.x, c.z, 130, level)) continue;
-      level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 130, true));
+      if (!clearOfSinkZone(c.x, c.z, 210, level)) continue;
+      level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 210, true));
     }
     return;
   }

@@ -5,34 +5,35 @@
   "size": 512,
   "minElevM": 770.0,
   "maxElevM": 2749.0,
-  "worldSpan": 9600.0,
-  "worldMaxH": 680.0,
-  "cloudY": 820,
-  "maxFlightY": 795,
+  "worldSpan": 21000.0,
+  "worldMaxH": 1750.0,
+  "speedScale": 0.45,
+  "cloudY": 2250,
+  "maxFlightY": 2180,
   "launch": {
     "lat": 51.26,
     "lon": -116.87,
-    "x": 3069.9,
-    "z": 1283.7,
+    "x": 6715.4,
+    "z": 2808.1,
     "elevM": 1962.0,
-    "y": 409.6,
+    "y": 1054.1,
     "yaw": 1.0662
   },
   "turnPylon": {
     "lat": 51.298,
     "lon": -116.98,
-    "x": 66.0,
-    "z": -375.3,
+    "x": 144.4,
+    "z": -821.0,
     "elevM": 786.0,
-    "y": 5.5
+    "y": 14.1
   },
   "finishPylon": {
     "lat": 51.224,
     "lon": -116.915,
-    "x": 1841.1,
-    "z": 2853.9,
+    "x": 4027.4,
+    "z": 6242.9,
     "elevM": 788.0,
-    "y": 6.2
+    "y": 15.9
   },
   "attribution": "Elevation: AWS Terrain Tiles · Imagery: Esri World Imagery"
 }

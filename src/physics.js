@@ -298,9 +298,10 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
     }
 
-    racer.x += racer.vx * dt;
-    racer.y += racer.vy * dt;
-    racer.z += racer.vz * dt;
+    const moveScale = level.realSite?.meta?.speedScale || 1;
+    racer.x += racer.vx * moveScale * dt;
+    racer.y += racer.vy * moveScale * dt;
+    racer.z += racer.vz * moveScale * dt;
     racer.groundSpeed = Math.hypot(racer.vx, racer.vz);
 
     // Keep within valley / real-site bounds gently
@@ -418,29 +419,34 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       racer.staticCharge = Math.min(1, maxRemainingCharge);
     }
 
-    // Race checkpoints: Straight-out Goal (oneWay) OR Outbound Turn Pylon -> Return Finish Pylon
-    if (level.oneWay && racer.leg === 'out') {
-      if (racer.z <= level.pylonZ) {
-        racer.leg = 'landing';
-        racer.finished = true;
-        racer.finishTime = elapsedTime;
-        onCrossFinish();
-        return 'crossed_finish';
-      }
-    } else if (racer.leg === 'out') {
-      const distPylon = Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ);
-      if (distPylon <= level.pylonRadius || (!level.realSite && racer.z <= level.pylonZ - 10)) {
-        racer.leg = 'back';
-        onRoundPylon();
-      }
-    } else if (racer.leg === 'back') {
-      const distFinish = Math.hypot(racer.x - level.finishX, racer.z - level.finishZ);
-      if (distFinish <= level.pylonRadius + 10 || (!level.realSite && racer.z >= level.finishZ + 8)) {
-        racer.leg = 'landing';
-        racer.finished = true;
-        racer.finishTime = elapsedTime;
-        onCrossFinish();
-        return 'crossed_finish';
+    // Race checkpoints (skipped completely in Free Flight simulator mode)
+    if (!level.freeFlight) {
+      if (level.oneWay && racer.leg === 'out') {
+        const hitGoal = level.realSite
+          ? Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ) <= level.pylonRadius
+          : racer.z <= level.pylonZ;
+        if (hitGoal) {
+          racer.leg = 'landing';
+          racer.finished = true;
+          racer.finishTime = elapsedTime;
+          onCrossFinish();
+          return 'crossed_finish';
+        }
+      } else if (racer.leg === 'out') {
+        const distPylon = Math.hypot(racer.x - level.pylonX, racer.z - level.pylonZ);
+        if (distPylon <= level.pylonRadius || (!level.realSite && racer.z <= level.pylonZ - 10)) {
+          racer.leg = 'back';
+          onRoundPylon();
+        }
+      } else if (racer.leg === 'back') {
+        const distFinish = Math.hypot(racer.x - level.finishX, racer.z - level.finishZ);
+        if (distFinish <= level.pylonRadius + 10 || (!level.realSite && racer.z >= level.finishZ + 8)) {
+          racer.leg = 'landing';
+          racer.finished = true;
+          racer.finishTime = elapsedTime;
+          onCrossFinish();
+          return 'crossed_finish';
+        }
       }
     }
 
@@ -534,10 +540,11 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       return 'ok';
     }
   } else if (racer.state === 'falling') {
+    const moveScale = level.realSite?.meta?.speedScale || 1;
     racer.vy = Math.max(-85, racer.vy - 95 * dt);
-    racer.x += racer.vx * dt;
-    racer.y += racer.vy * dt;
-    racer.z += racer.vz * dt;
+    racer.x += racer.vx * moveScale * dt;
+    racer.y += racer.vy * moveScale * dt;
+    racer.z += racer.vz * moveScale * dt;
     racer.tumblePitch += 5.5 * dt;
     racer.tumbleRoll += 7.2 * dt;
 
