@@ -1672,7 +1672,7 @@ function updatePlaying(dt) {
     }
   }
 
-  // Network 2P state sync (20 Hz)
+  // Network 2P state sync (~12.5 Hz, smoothly extrapolated at 60fps between packets)
   if (gameMode === 'net_2p') {
     // Extrapolate remote racer smoothly between packets
     if (rr.state === 'flying' || rr.state === 'falling') {
@@ -1684,7 +1684,7 @@ function updatePlaying(dt) {
 
     netSyncTimer -= dt;
     if (netSyncTimer <= 0) {
-      netSyncTimer = 0.05;
+      netSyncTimer = 0.08;
       const pack = {
         x: lr.x,
         y: lr.y,
