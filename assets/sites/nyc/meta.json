@@ -1,0 +1,70 @@
+{
+  "id": "nyc",
+  "name": "EMPIRE STATE, NEW YORK",
+  "tagline": "3D MANHATTAN \u00b7 LAUNCH OFF 86TH FLOOR (320M)",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 2410,
+  "ty0": 3076,
+  "minElevM": 0.0,
+  "maxElevM": 192.7,
+  "worldSpan": 13100.0,
+  "worldMaxH": 170.3,
+  "speedScale": 0.45,
+  "waterY": 0.0,
+  "waterTol": 0.65,
+  "waterPlaneY": 0.45,
+  "hasBuildings": true,
+  "landmark": {
+    "type": "empire_state",
+    "x": 1359.8,
+    "y": 13.0,
+    "z": 3158.6,
+    "scale": 0.884
+  },
+  "prevailingWind": {
+    "wx": 2.8,
+    "wz": 2.2
+  },
+  "cloudY": 1360,
+  "maxFlightY": 1300,
+  "launch": {
+    "lat": 40.74844,
+    "lon": -73.98566,
+    "x": 1359.8,
+    "z": 3158.6,
+    "elevM": 334.7,
+    "y": 295.9,
+    "baseY": 13.0,
+    "yaw": -0.4159
+  },
+  "turnPylon": {
+    "name": "Tribeca Pier 25 TP1",
+    "lat": 40.7215,
+    "lon": -74.0115,
+    "x": -565.9,
+    "z": 5808.2,
+    "elevM": 4.0,
+    "y": 3.5
+  },
+  "turnPylon2": {
+    "name": "East River LIC TP2",
+    "lat": 40.7455,
+    "lon": -73.9585,
+    "x": 3383.9,
+    "z": 3447.8,
+    "elevM": 16.2,
+    "y": 14.3
+  },
+  "finishPylon": {
+    "name": "Central Park LZ",
+    "lat": 40.7813,
+    "lon": -73.9665,
+    "x": 2787.7,
+    "z": -74.7,
+    "elevM": 32.6,
+    "y": 28.8
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}

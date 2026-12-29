@@ -437,6 +437,30 @@ export const COURSES = [
       sunColor: 0xfffbf0,
     },
   },
+  {
+    id: 'nyc',
+    label: 'EMPIRE STATE, NEW YORK (3D CITY)',
+    realSiteId: 'nyc',
+    def: {
+      name: 'EMPIRE STATE, NEW YORK',
+      tagline: '3D MANHATTAN · LAUNCH OFF 86TH FLOOR (320M)',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 34,
+      startThermals: 8,
+      extraThermals: 10,
+      thermalRate: 2.4,
+      stormCount: 2,
+      skyTop: 0x143d82,
+      skyHorizon: 0xa2cef0,
+      fogColor: 0xc2d5e6,
+      groundColor: 0x3d4854,
+      sunColor: 0xfffaf0,
+    },
+  },
 ];
 
 export const PROCEDURAL_COURSE_COUNT = 5;

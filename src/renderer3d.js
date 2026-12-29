@@ -692,6 +692,82 @@ export class Renderer3D {
       tower.add(beacon);
 
       this.worldGroup.add(tower);
+    } else if (lm.type === 'empire_state') {
+      const s = lm.scale || 0.884; // world units per real meter
+      const tower = new THREE.Group();
+      tower.position.set(lm.x, lm.y, lm.z);
+      // Align Empire State Building with Manhattan's 29-degree street grid!
+      tower.rotation.y = -0.506;
+
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0xd8d3c8,
+        roughness: 0.72,
+        metalness: 0.12,
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: 0xbcb6aa,
+        roughness: 0.65,
+        metalness: 0.25,
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x2c3c4c,
+        emissive: 0x1e2b38,
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        metalness: 0.68,
+      });
+      const spireMat = new THREE.MeshStandardMaterial({
+        color: 0xeff2f6,
+        roughness: 0.3,
+        metalness: 0.45,
+      });
+      const redMat = new THREE.MeshBasicMaterial({ color: 0xe63b2e });
+
+      const addBox = (w, h, d, yCenter, mat, xOff = 0, zOff = 0) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, d * s), mat);
+        m.position.set(xOff * s, yCenter * s, zOff * s);
+        tower.add(m);
+      };
+
+      // 1) Grand 5-story limestone base podium (0 -> 26m)
+      addBox(122, 26, 62, 13, stoneMat);
+      // 2) Lower setback wings (26 -> 88m)
+      addBox(96, 62, 50, 57, stoneMat);
+      addBox(102, 56, 26, 54, trimMat);
+      // 3) Main Art Deco stepped tower shaft (88 -> 298m)
+      addBox(58, 210, 42, 193, stoneMat);
+      addBox(60, 204, 24, 190, glassMat);
+      addBox(34, 206, 44, 191, glassMat);
+      // Vertical Art Deco limestone piers along the main shaft
+      for (const px of [-24, -10, 10, 24]) {
+        addBox(4.5, 212, 45, 194, stoneMat, px, 0);
+      }
+      // 4) 86th Floor Observatory setback & terrace (298 -> 324m) — launch deck at 320m!
+      addBox(44, 26, 34, 311, stoneMat);
+      addBox(46, 6, 36, 320, trimMat); // Observatory parapet & terrace
+      // 5) Upper Art Deco tower & 102nd Floor crown (324 -> 381m)
+      addBox(28, 42, 24, 345, stoneMat);
+      addBox(30, 12, 26, 355, glassMat);
+      const mastBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(7.5 * s, 11.5 * s, 26 * s, 16),
+        spireMat
+      );
+      mastBase.position.y = 378 * s;
+      tower.add(mastBase);
+      // 6) Iconic silver broadcast antenna spire (391 -> 443m) + red beacon
+      const spireH = 54 * s;
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.8 * s, 3.6 * s, spireH, 10),
+        spireMat
+      );
+      spire.position.y = 390 * s + spireH * 0.5;
+      tower.add(spire);
+
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.0 * s, 10, 8), redMat);
+      beacon.position.y = 445 * s;
+      tower.add(beacon);
+
+      this.worldGroup.add(tower);
     }
   }
 
