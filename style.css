@@ -168,7 +168,7 @@ button[aria-pressed="true"] {
 }
 
 .overlay-card.is-menu {
-  width: min(94vw, 740px);
+  width: min(95vw, 790px);
 }
 
 .menu-grid {
@@ -265,11 +265,52 @@ button[aria-pressed="true"] {
 }
 
 .menu-row .row-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--c64-cyan);
+  text-align: right;
 }
 
 .menu-row.is-focused .row-val {
   color: var(--c64-focus);
+}
+
+.diff-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+
+.diff-badge.tone-easy {
+  color: #94e089;
+  background: rgba(148, 224, 137, 0.14);
+}
+
+.diff-badge.tone-moderate {
+  color: #67b6bd;
+  background: rgba(103, 182, 189, 0.15);
+}
+
+.diff-badge.tone-medium {
+  color: #bfce72;
+  background: rgba(191, 206, 114, 0.15);
+}
+
+.diff-badge.tone-hard {
+  color: #f0a04b;
+  background: rgba(240, 160, 75, 0.16);
+}
+
+.diff-badge.tone-expert {
+  color: #e86252;
+  background: rgba(232, 98, 82, 0.16);
 }
 
 .menu-row.is-disabled {

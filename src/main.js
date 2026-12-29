@@ -8,6 +8,7 @@ import {
   COURSES,
   DIFFICULTIES,
   LEVELS,
+  PROCEDURAL_COURSE_COUNT,
   ROUTES,
   TIME_OF_DAY,
   WIND_LEVELS,
@@ -150,14 +151,22 @@ function getSimSpeed() {
   if (gameMode === 'net_2p') return 1;
   return SIM_SPEEDS[simSpeedIdx % SIM_SPEEDS.length];
 }
+const SERIES_OPTIONS = [
+  { id: 'single', label: 'SINGLE', count: 1 },
+  { id: '3race', label: '3-RACE', count: 3 },
+  { id: '4race', label: '4-RACE', count: 4 },
+  { id: '5race', label: '5-RACE', count: 5 },
+  { id: 'endless', label: 'ENDLESS', count: Infinity },
+];
+
 let selectedDiffIdx = readIndexStorage(DIFF_KEY, DIFFICULTIES.length, 1);
 let selectedWindIdx = readIndexStorage(WIND_KEY, WIND_LEVELS.length, 1); // 0: LIGHT, 1: MODERATE, 2: STRONG
 let selectedTimeIdx = readIndexStorage(TIME_KEY, TIME_OF_DAY.length, 0); // 0: MIDDAY, 1: GOLDEN HOUR
 let selectedCourseIdx = 0;
 let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
 let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
+let selectedSeriesIdx = 1; // Defaults to 3-RACE when first course is selected
 let varioMode = readStorage(VARIO_KEY) === 'true';
-let endlessMode = false;
 let wingType = readStorage(WING_KEY) === 'para' ? 'para' : 'hang';
 let speedUnits = readStorage(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
 let controlMode = readStorage(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
@@ -217,6 +226,65 @@ function getTimeOfDay() {
 
 function getCourse() {
   return COURSES[selectedCourseIdx % COURSES.length];
+}
+
+function getSeriesOptionsForCourse(courseIdx = selectedCourseIdx) {
+  const idx = courseIdx % COURSES.length;
+  if (idx === 0) return SERIES_OPTIONS; // First course: SINGLE, 3-RACE, 4-RACE, 5-RACE, ENDLESS
+  if (COURSES[idx].id === 'race') return SERIES_OPTIONS.slice(1); // Desert Race: 3/4/5-RACE, ENDLESS
+  return [SERIES_OPTIONS[0]]; // Other single courses: SINGLE only
+}
+
+function getActiveSeries() {
+  const opts = getSeriesOptionsForCourse(selectedCourseIdx);
+  if (opts.length === 1) return opts[0];
+  const desired = SERIES_OPTIONS[selectedSeriesIdx % SERIES_OPTIONS.length];
+  return opts.find((o) => o.id === desired.id) || opts[0];
+}
+
+function isActiveSeries() {
+  return getActiveSeries().count > 1;
+}
+
+function resolveStageSpec(stageIdx) {
+  const series = getActiveSeries();
+  const baseCourse = getCourse();
+  if (series.count <= 1) {
+    return {
+      course: baseCourse,
+      stageLevelIndex: 0,
+      routeId: getRoute().id,
+      singleCourse: true,
+      seriesTotal: 1,
+    };
+  }
+  if (selectedCourseIdx === 0) {
+    // Multi-course progression through all 5 procedural courses from easiest to hardest
+    const slot = stageIdx % PROCEDURAL_COURSE_COUNT;
+    const loopNum = Math.floor(stageIdx / PROCEDURAL_COURSE_COUNT);
+    const stageCourse = COURSES[slot];
+    const stageRouteId =
+      stageIdx === 0 || getRoute().id === 'free'
+        ? getRoute().id
+        : stageCourse.def?.oneWay
+          ? 'one_way'
+          : 'out_back';
+    return {
+      course: stageCourse,
+      stageLevelIndex: stageCourse.id === 'race' ? loopNum : stageIdx,
+      routeId: stageRouteId,
+      singleCourse: false,
+      seriesTotal: series.count,
+    };
+  }
+  // Desert Race multi-stage desert series
+  return {
+    course: baseCourse,
+    stageLevelIndex: stageIdx,
+    routeId: getRoute().id,
+    singleCourse: false,
+    seriesTotal: series.count,
+  };
 }
 
 function getAvailableRoutes() {
@@ -412,7 +480,9 @@ function getTitleMenuItems() {
   const activeMode = GAME_MODES[selectedModeIdx % GAME_MODES.length];
   const course = getCourse();
   const isVsComputer = activeMode.id === '1p_pilot';
-  const isSeriesCourse = !course.def?.singleCourse;
+  const seriesOpts = getSeriesOptionsForCourse(selectedCourseIdx);
+  const canPickSeries = seriesOpts.length > 1;
+  const activeSeries = getActiveSeries();
 
   return [
     // Left column: Flight Setup
@@ -430,6 +500,7 @@ function getTitleMenuItems() {
       col: 'left',
       label: 'COURSE',
       val: course.label,
+      badge: course.difficultyBadge || null,
       onChange: (dir) => {
         selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
         syncDefaultRouteForCourse();
@@ -465,11 +536,13 @@ function getTitleMenuItems() {
     {
       col: 'left',
       label: 'SERIES',
-      val: isSeriesCourse ? (endlessMode ? 'ENDLESS' : '3-RACE') : 'SINGLE',
-      disabled: !isSeriesCourse,
-      onChange: () => {
-        if (!isSeriesCourse) return;
-        endlessMode = !endlessMode;
+      val: activeSeries.label,
+      disabled: !canPickSeries,
+      onChange: (dir) => {
+        if (!canPickSeries) return;
+        const curPos = Math.max(0, seriesOpts.findIndex((o) => o.id === activeSeries.id));
+        const nextOpt = seriesOpts[(curPos + dir + seriesOpts.length) % seriesOpts.length];
+        selectedSeriesIdx = SERIES_OPTIONS.findIndex((o) => o.id === nextOpt.id);
         sidAudio.playTurn();
         renderOverlay();
       },
@@ -610,7 +683,10 @@ function renderOverlay() {
       el.type = 'button';
       el.disabled = Boolean(row.disabled);
       el.className = `menu-row${idx === menuFocusIdx && !row.disabled ? ' is-focused' : ''}${row.disabled ? ' is-disabled' : ''}`;
-      el.innerHTML = `<span>${row.label}</span><span class="row-val">${row.val}</span>`;
+      const badgeHtml = row.badge
+        ? `<span class="diff-badge tone-${row.badge.tone}">${row.badge.label}</span>`
+        : '';
+      el.innerHTML = `<span>${row.label}</span><span class="row-val">${row.val}${badgeHtml}</span>`;
       el.addEventListener('click', () => {
         if (row.disabled) return;
         sidAudio.ensureContext();
@@ -676,14 +752,30 @@ function renderOverlay() {
       addCta(`RELAUNCH (${lives} ${lives === 1 ? 'GLIDER' : 'GLIDERS'} LEFT)`, continueAfterSummary);
     }
   } else if (state === 'level_clear') {
+    const activeSeries = getActiveSeries();
+    const seriesTotal = level.seriesTotal || activeSeries.count;
+    const isSeries = !level.singleCourse;
+    const finishingSeries = isSeries && Number.isFinite(seriesTotal) && levelIndex + 1 >= seriesTotal;
+    const nextSpec = isSeries && !finishingSeries ? resolveStageSpec(levelIndex + 1) : null;
+    const nextName = nextSpec
+      ? nextSpec.course.id === 'race'
+        ? LEVELS[nextSpec.stageLevelIndex % LEVELS.length].name
+        : nextSpec.course.label
+      : '';
+
     if (gameMode === 'net_2p' || gameMode === '1p_pilot') {
       overlayTitle.textContent = matchWinnerText;
       addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'good');
       if (summaryReason) addStat(summaryReason, 'accent');
-      if (getCourse().def?.singleCourse) {
+      if (!isSeries) {
         addCta('FLY AGAIN (SPACE)', startNewGame);
       } else {
-        addStat('LOADING NEXT COURSE...', 'accent');
+        addStat(
+          finishingSeries
+            ? `FINISHING ${activeSeries.label} SERIES...`
+            : `PREPARING RACE ${level.id + 1}: ${nextName}...`,
+          'accent'
+        );
       }
     } else if (gameMode === '2p_turn') {
       overlayTitle.textContent = matchWinnerText;
@@ -691,23 +783,28 @@ function renderOverlay() {
       addStat(`P2 TIME: ${formatTime(p2TurnTime)}`, 'good');
       addCta('PLAY AGAIN (SPACE)', startNewGame);
     } else {
-      overlayTitle.textContent = level.singleCourse ? `${level.name} COMPLETE!` : `COURSE ${level.id} CLEAR!`;
+      overlayTitle.textContent = !isSeries
+        ? `${level.name} COMPLETE!`
+        : Number.isFinite(seriesTotal)
+          ? `RACE ${level.id} / ${seriesTotal} CLEAR!`
+          : `RACE ${level.id} CLEAR!`;
       addStat(`ELAPSED TIME: ${formatTime(glider.finishTime ?? elapsedTime)}`, 'good');
       addStat(summaryReason || 'SAFE LANDING!');
       if (glider.landingReport?.detail) addStat(glider.landingReport.detail, 'good');
-      if (level.singleCourse) {
+      if (!isSeries) {
         addCta('FLY AGAIN (SPACE)', startNewGame);
       } else {
-        const nextMsg =
-          !endlessMode && levelIndex + 1 >= LEVELS.length
-            ? 'FINISHING 3-RACE SERIES...'
-            : `PREPARING COURSE ${level.id + 1}...`;
+        const nextMsg = finishingSeries
+          ? `FINISHING ${activeSeries.label} SERIES...`
+          : `PREPARING RACE ${level.id + 1}: ${nextName}...`;
         addStat(nextMsg, 'accent');
       }
     }
   } else if (state === 'victory') {
+    const activeSeries = getActiveSeries();
+    const seriesKind = getCourse().id === 'race' ? 'DESERT' : 'XC';
     overlayTitle.textContent = 'CHAMPION!';
-    addStat('3-RACE DESERT SERIES COMPLETE!', 'good');
+    addStat(`${activeSeries.label} ${seriesKind} SERIES COMPLETE!`, 'good');
     addStat(`TOTAL TIME: ${formatTime(elapsedTime)}`, 'accent');
     addCta('PLAY AGAIN (SPACE)', startNewGame);
   } else if (state === 'game_over') {
@@ -775,13 +872,24 @@ async function previewSelectedCourse() {
 }
 
 async function loadLevelAndRebuild() {
-  const course = getCourse();
+  const spec = resolveStageSpec(levelIndex);
   let realSiteData = null;
-  if (course.realSiteId) {
-    realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
+  if (spec.course.realSiteId) {
+    realSiteData = getCachedRealSite(spec.course.realSiteId) || (await loadRealSite(spec.course.realSiteId));
   }
-  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel(), getTimeOfDay());
-  seedHazardsAndThermals(level, levelIndex, getDifficulty());
+  level = buildLevel(
+    spec.stageLevelIndex,
+    getDifficulty(),
+    spec.course,
+    realSiteData,
+    spec.routeId,
+    getWindLevel(),
+    getTimeOfDay()
+  );
+  level.id = levelIndex + 1;
+  level.singleCourse = spec.singleCourse;
+  level.seriesTotal = spec.seriesTotal;
+  seedHazardsAndThermals(level, spec.stageLevelIndex, getDifficulty());
   renderer3d.buildWorld(level);
   thermalSpawnTimer = 2.5;
   resetRacers();
@@ -829,7 +937,7 @@ async function startNewGame() {
       timeIdx: selectedTimeIdx,
       vario: varioMode,
       diffIdx: selectedDiffIdx,
-      endless: endlessMode,
+      seriesIdx: selectedSeriesIdx,
       levelData: {
         windX: level.windX,
         windZ: level.windZ,
@@ -852,7 +960,8 @@ let loadingNextLevel = false;
 async function startNextLevel() {
   if (loadingNextLevel) return;
   levelIndex += 1;
-  if (!endlessMode && levelIndex >= LEVELS.length) {
+  const targetCount = getActiveSeries().count;
+  if (Number.isFinite(targetCount) && levelIndex >= targetCount) {
     state = 'victory';
     stateTimer = 0;
     sidAudio.updateWindRush(0, false);
@@ -879,7 +988,7 @@ async function startNextLevel() {
         timeIdx: selectedTimeIdx,
         vario: varioMode,
         diffIdx: selectedDiffIdx,
-        endless: endlessMode,
+        seriesIdx: selectedSeriesIdx,
         levelData: {
           windX: level.windX,
           windZ: level.windZ,
@@ -1634,32 +1743,35 @@ netManager.onMessage = async (msg) => {
     sidAudio.stopTitleMusic();
     if (typeof msg.vario === 'boolean') varioMode = msg.vario;
     if (typeof msg.diffIdx === 'number') selectedDiffIdx = msg.diffIdx;
-    if (typeof msg.endless === 'boolean') endlessMode = msg.endless;
+    if (typeof msg.seriesIdx === 'number') selectedSeriesIdx = msg.seriesIdx % SERIES_OPTIONS.length;
     if (typeof msg.courseIdx === 'number') selectedCourseIdx = msg.courseIdx % COURSES.length;
     if (typeof msg.windIdx === 'number') selectedWindIdx = msg.windIdx % WIND_LEVELS.length;
     if (typeof msg.timeIdx === 'number') selectedTimeIdx = msg.timeIdx % TIME_OF_DAY.length;
-    const course = getCourse();
     const availRoutes = getAvailableRoutes();
     if (typeof msg.routeId === 'string') {
       const rIdx = availRoutes.findIndex((r) => r.id === msg.routeId);
       if (rIdx >= 0) selectedRouteIdx = rIdx;
     }
-    let realSiteData = null;
-    if (course.realSiteId) {
-      showBanner(`LOADING ${course.label}...`, 3.0);
-      realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
-    }
     levelIndex = msg.lvl || 0;
+    const spec = resolveStageSpec(levelIndex);
+    let realSiteData = null;
+    if (spec.course.realSiteId) {
+      showBanner(`LOADING ${spec.course.label}...`, 3.0);
+      realSiteData = getCachedRealSite(spec.course.realSiteId) || (await loadRealSite(spec.course.realSiteId));
+    }
     elapsedTime = 0;
     level = buildLevel(
-      levelIndex,
+      spec.stageLevelIndex,
       getDifficulty(),
-      course,
+      spec.course,
       realSiteData,
-      msg.routeId || getRoute().id,
+      spec.routeId,
       getWindLevel(),
       getTimeOfDay()
     );
+    level.id = levelIndex + 1;
+    level.singleCourse = spec.singleCourse;
+    level.seriesTotal = spec.seriesTotal;
     if (msg.levelData) Object.assign(level, msg.levelData);
     renderer3d.buildWorld(level);
     resetRacers();
