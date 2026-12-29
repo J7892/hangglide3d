@@ -1,0 +1,62 @@
+{
+  "id": "oludeniz",
+  "name": "BABADA\u011e, \u00d6L\u00dcDEN\u0130Z TURKEY",
+  "tagline": "REAL TOPOGRAPHY \u00b7 MEDITERRANEAN COASTAL ALPINE",
+  "size": 512,
+  "tileZoom": 12,
+  "tileGrid": 4,
+  "tx0": 2377,
+  "ty0": 1598,
+  "minElevM": 0.0,
+  "maxElevM": 1963.5,
+  "worldSpan": 26000.0,
+  "worldMaxH": 1735.8,
+  "speedScale": 0.45,
+  "hasOcean": true,
+  "waterY": 0.0,
+  "waterTol": 0.65,
+  "waterPlaneY": 0.45,
+  "prevailingWind": {
+    "wx": 4.2,
+    "wz": -1.8
+  },
+  "cloudY": 2350,
+  "maxFlightY": 2270,
+  "launch": {
+    "lat": 36.529,
+    "lon": 29.1825,
+    "x": 6708.0,
+    "z": 6343.1,
+    "elevM": 1901.6,
+    "y": 1681.0,
+    "yaw": 1.1433
+  },
+  "turnPylon": {
+    "name": "Butterfly Valley TP1",
+    "lat": 36.4955,
+    "lon": 29.131,
+    "x": 2899.3,
+    "z": 9425.6,
+    "elevM": 148.4,
+    "y": 131.2
+  },
+  "turnPylon2": {
+    "name": "Kayak\u00f6y Ridge TP2",
+    "lat": 36.5785,
+    "lon": 29.094,
+    "x": 162.9,
+    "z": 1785.9,
+    "elevM": 150.5,
+    "y": 133.1
+  },
+  "finishPylon": {
+    "name": "Belcek\u0131z Beach LZ",
+    "lat": 36.5495,
+    "lon": 29.1265,
+    "x": 2566.5,
+    "z": 4456.1,
+    "elevM": 22.5,
+    "y": 19.9
+  },
+  "attribution": "Elevation: AWS Terrain Tiles \u00b7 Imagery: Esri World Imagery"
+}
