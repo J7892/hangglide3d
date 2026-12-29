@@ -370,92 +370,74 @@ function toggleMute() {
   glCanvas.focus();
 }
 
-// Context-aware list of visible Main Menu rows (two columns: 'left' = Flight Setup, 'right' = Conditions & Controls)
+// Two-column Main Menu with fixed slots (inactive rows stay in place & dimmed to prevent layout shift)
 function getTitleMenuItems() {
   const activeMode = GAME_MODES[selectedModeIdx % GAME_MODES.length];
   const course = getCourse();
-  const items = [];
+  const isVsComputer = activeMode.id === '1p_pilot';
+  const isSeriesCourse = !course.def?.singleCourse;
 
-  // Left column: Mode, Course, Route
-  GAME_MODES.forEach((m, idx) => {
-    items.push({
+  return [
+    // Left column: Flight Setup
+    {
       col: 'left',
-      label: m.label,
-      val: idx === selectedModeIdx ? '●' : '',
-      isMode: true,
-      modeIdx: idx,
-      onClick: () => {
-        if (selectedModeIdx === idx && menuFocusIdx === idx) {
-          startNewGame();
-        } else {
-          selectedModeIdx = idx;
-          menuFocusIdx = idx;
-          sidAudio.playTurn();
-          renderOverlay();
-        }
-      },
-      onChange: () => {
-        selectedModeIdx = idx;
+      label: 'MODE',
+      val: activeMode.label,
+      onChange: (dir) => {
+        selectedModeIdx = (selectedModeIdx + dir + GAME_MODES.length) % GAME_MODES.length;
         sidAudio.playTurn();
         renderOverlay();
       },
-    });
-  });
-
-  items.push({
-    col: 'left',
-    label: 'COURSE',
-    val: course.label,
-    onChange: (dir) => {
-      selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
-      syncDefaultRouteForCourse();
-      sidAudio.playTurn();
-      previewSelectedCourse();
-      renderOverlay();
     },
-  });
-
-  items.push({
-    col: 'left',
-    label: 'ROUTE',
-    val: getRoute().label,
-    onChange: (dir) => {
-      const avail = getAvailableRoutes();
-      selectedRouteIdx = (selectedRouteIdx + dir + avail.length) % avail.length;
-      sidAudio.playTurn();
-      previewSelectedCourse();
-      renderOverlay();
-    },
-  });
-
-  // Right column: Context-aware settings (hide irrelevant rows!)
-  if (activeMode.id === '1p_pilot') {
-    items.push({
-      col: 'right',
-      label: 'COMPUTER PILOT',
-      val: getPilotSkill().label,
+    {
+      col: 'left',
+      label: 'COURSE',
+      val: course.label,
       onChange: (dir) => {
+        selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
+        syncDefaultRouteForCourse();
+        sidAudio.playTurn();
+        previewSelectedCourse();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'left',
+      label: 'ROUTE',
+      val: getRoute().label,
+      onChange: (dir) => {
+        const avail = getAvailableRoutes();
+        selectedRouteIdx = (selectedRouteIdx + dir + avail.length) % avail.length;
+        sidAudio.playTurn();
+        previewSelectedCourse();
+        renderOverlay();
+      },
+    },
+    {
+      col: 'left',
+      label: 'COMPUTER PILOT',
+      val: isVsComputer ? getPilotSkill().label : '—',
+      disabled: !isVsComputer,
+      onChange: (dir) => {
+        if (!isVsComputer) return;
         selectedPilotIdx = (selectedPilotIdx + dir + PILOT_SKILLS.length) % PILOT_SKILLS.length;
         sidAudio.playTurn();
         renderOverlay();
       },
-    });
-  }
-
-  if (!course.def?.singleCourse) {
-    items.push({
-      col: 'right',
+    },
+    {
+      col: 'left',
       label: 'SERIES',
-      val: endlessMode ? 'ENDLESS' : '3-RACE',
+      val: isSeriesCourse ? (endlessMode ? 'ENDLESS' : '3-RACE') : 'SINGLE',
+      disabled: !isSeriesCourse,
       onChange: () => {
+        if (!isSeriesCourse) return;
         endlessMode = !endlessMode;
         sidAudio.playTurn();
         renderOverlay();
       },
-    });
-  }
-
-  items.push(
+    },
+    // Right column: Conditions & Controls
     {
       col: 'right',
       label: 'DIFFICULTY',
@@ -526,10 +508,19 @@ function getTitleMenuItems() {
         sidAudio.playTurn();
         renderOverlay();
       },
-    }
-  );
+    },
+  ];
+}
 
-  return items;
+function stepMenuFocus(items, dir) {
+  const len = items.length;
+  for (let i = 1; i <= len; i++) {
+    const next = (menuFocusIdx + dir * i + len) % len;
+    if (!items[next].disabled) {
+      menuFocusIdx = next;
+      return;
+    }
+  }
 }
 
 // Overlay Rendering (Title Menu, Pause, Summary, Course Clear, Victory, Game Over)
@@ -576,13 +567,14 @@ function renderOverlay() {
     items.forEach((row, idx) => {
       const el = document.createElement('button');
       el.type = 'button';
-      el.className = `menu-row${idx === menuFocusIdx ? ' is-focused' : ''}`;
+      el.disabled = Boolean(row.disabled);
+      el.className = `menu-row${idx === menuFocusIdx && !row.disabled ? ' is-focused' : ''}${row.disabled ? ' is-disabled' : ''}`;
       el.innerHTML = `<span>${row.label}</span><span class="row-val">${row.val}</span>`;
       el.addEventListener('click', () => {
+        if (row.disabled) return;
         sidAudio.ensureContext();
         menuFocusIdx = idx;
-        if (row.onClick) row.onClick();
-        else if (row.onChange) row.onChange(1);
+        if (row.onChange) row.onChange(1);
       });
       if (row.col === 'left') leftCol.appendChild(el);
       else rightCol.appendChild(el);
@@ -1550,17 +1542,14 @@ window.addEventListener('keydown', (e) => {
 
   if (state === 'title') {
     const items = getTitleMenuItems();
-    const totalRows = items.length;
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-      menuFocusIdx = (menuFocusIdx - 1 + totalRows) % totalRows;
-      if (items[menuFocusIdx]?.isMode) selectedModeIdx = items[menuFocusIdx].modeIdx;
+      stepMenuFocus(items, -1);
       sidAudio.playTurn();
       renderOverlay();
       return;
     }
     if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-      menuFocusIdx = (menuFocusIdx + 1) % totalRows;
-      if (items[menuFocusIdx]?.isMode) selectedModeIdx = items[menuFocusIdx].modeIdx;
+      stepMenuFocus(items, 1);
       sidAudio.playTurn();
       renderOverlay();
       return;
@@ -1568,7 +1557,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       const dir = e.key === 'ArrowRight' ? 1 : -1;
       const focused = items[menuFocusIdx];
-      if (focused?.onChange) focused.onChange(dir);
+      if (focused && !focused.disabled && focused.onChange) focused.onChange(dir);
       return;
     }
     if (e.key === ' ' || e.key === 'Enter') {
@@ -1753,11 +1742,9 @@ function handleGamepadActions(gp) {
 
   if (state === 'title') {
     const items = getTitleMenuItems();
-    const totalRows = items.length;
     if (gp.navY !== 0) {
       sidAudio.ensureContext();
-      menuFocusIdx = (menuFocusIdx + gp.navY + totalRows) % totalRows;
-      if (items[menuFocusIdx]?.isMode) selectedModeIdx = items[menuFocusIdx].modeIdx;
+      stepMenuFocus(items, gp.navY);
       sidAudio.playTurn();
       renderOverlay();
       return;
@@ -1765,7 +1752,7 @@ function handleGamepadActions(gp) {
     if (gp.navX !== 0) {
       sidAudio.ensureContext();
       const focused = items[menuFocusIdx];
-      if (focused?.onChange) focused.onChange(gp.navX);
+      if (focused && !focused.disabled && focused.onChange) focused.onChange(gp.navX);
       return;
     }
     if (gp.confirm || gp.pause) {
