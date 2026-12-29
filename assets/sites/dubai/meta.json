@@ -8,9 +8,9 @@
   "tx0": 5351,
   "ty0": 3501,
   "minElevM": 0.0,
-  "maxElevM": 192.7,
+  "maxElevM": 10.0,
   "worldSpan": 15600.0,
-  "worldMaxH": 170.4,
+  "worldMaxH": 8.8,
   "speedScale": 0.45,
   "waterY": 0.0,
   "waterTol": 0.65,
@@ -19,7 +19,7 @@
   "landmark": {
     "type": "burj_khalifa",
     "x": 3117.0,
-    "y": 4.4,
+    "y": 4.3,
     "z": 759.3,
     "scale": 0.884
   },
@@ -34,9 +34,9 @@
     "lon": 55.27438,
     "x": 3117.0,
     "z": 759.3,
-    "elevM": 560.0,
-    "y": 495.0,
-    "baseY": 4.4,
+    "elevM": 559.9,
+    "y": 494.9,
+    "baseY": 4.3,
     "yaw": 2.0983
   },
   "turnPylon": {
@@ -54,8 +54,8 @@
     "lon": 55.318,
     "x": 6988.1,
     "z": 2250.0,
-    "elevM": 4.0,
-    "y": 3.5
+    "elevM": 4.9,
+    "y": 4.3
   },
   "finishPylon": {
     "name": "Safa Park LZ",
@@ -63,8 +63,8 @@
     "lon": 55.2465,
     "x": 642.7,
     "z": 2200.9,
-    "elevM": 32.0,
-    "y": 28.3
+    "elevM": 4.0,
+    "y": 3.5
   },
   "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
 }
