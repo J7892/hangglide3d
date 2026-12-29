@@ -166,6 +166,7 @@ let selectedCourseIdx = 0;
 let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
 let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
 let selectedSeriesIdx = 1; // Defaults to 3-RACE when first course is selected
+let currentRandomSeed = Math.floor(Math.random() * 1e9);
 let varioMode = readStorage(VARIO_KEY) === 'true';
 let wingType = readStorage(WING_KEY) === 'para' ? 'para' : 'hang';
 let speedUnits = readStorage(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
@@ -230,9 +231,9 @@ function getCourse() {
 
 function getSeriesOptionsForCourse(courseIdx = selectedCourseIdx) {
   const idx = courseIdx % COURSES.length;
-  if (idx === 0) return SERIES_OPTIONS; // First course: SINGLE, 3-RACE, 4-RACE, 5-RACE, ENDLESS
-  if (COURSES[idx].id === 'race') return SERIES_OPTIONS.slice(1); // Desert Race: 3/4/5-RACE, ENDLESS
-  return [SERIES_OPTIONS[0]]; // Other single courses: SINGLE only
+  // Option 1: Series championship is exclusively on Course 1 (Alpine Ridge)
+  if (idx === 0) return SERIES_OPTIONS; // SINGLE, 3-RACE, 4-RACE, 5-RACE, ENDLESS
+  return [SERIES_OPTIONS[0]]; // All other courses: SINGLE only
 }
 
 function getActiveSeries() {
@@ -258,11 +259,10 @@ function resolveStageSpec(stageIdx) {
       seriesTotal: 1,
     };
   }
-  if (selectedCourseIdx === 0) {
-    // Multi-course progression through all 5 procedural courses from easiest to hardest
-    const slot = stageIdx % PROCEDURAL_COURSE_COUNT;
-    const loopNum = Math.floor(stageIdx / PROCEDURAL_COURSE_COUNT);
-    const stageCourse = COURSES[slot];
+  // Multi-course progression starting from Course 1:
+  // Races 1-5 step through all 5 procedural courses (easiest -> hardest); Race 6+ (Endless) spawns fresh random courses!
+  if (stageIdx < PROCEDURAL_COURSE_COUNT) {
+    const stageCourse = COURSES[stageIdx];
     const stageRouteId =
       stageIdx === 0 || getRoute().id === 'free'
         ? getRoute().id
@@ -271,17 +271,17 @@ function resolveStageSpec(stageIdx) {
           : 'out_back';
     return {
       course: stageCourse,
-      stageLevelIndex: stageCourse.id === 'race' ? loopNum : stageIdx,
+      stageLevelIndex: 0,
       routeId: stageRouteId,
       singleCourse: false,
       seriesTotal: series.count,
     };
   }
-  // Desert Race multi-stage desert series
+  const randomCourse = COURSES.find((c) => c.isRandom) || COURSES[0];
   return {
-    course: baseCourse,
+    course: randomCourse,
     stageLevelIndex: stageIdx,
-    routeId: getRoute().id,
+    routeId: getRoute().id === 'free' ? 'free' : null,
     singleCourse: false,
     seriesTotal: series.count,
   };
@@ -503,6 +503,7 @@ function getTitleMenuItems() {
       badge: course.difficultyBadge || null,
       onChange: (dir) => {
         selectedCourseIdx = (selectedCourseIdx + dir + COURSES.length) % COURSES.length;
+        if (getCourse().isRandom) currentRandomSeed = Math.floor(Math.random() * 1e9);
         syncDefaultRouteForCourse();
         sidAudio.playTurn();
         previewSelectedCourse();
@@ -802,9 +803,8 @@ function renderOverlay() {
     }
   } else if (state === 'victory') {
     const activeSeries = getActiveSeries();
-    const seriesKind = getCourse().id === 'race' ? 'DESERT' : 'XC';
     overlayTitle.textContent = 'CHAMPION!';
-    addStat(`${activeSeries.label} ${seriesKind} SERIES COMPLETE!`, 'good');
+    addStat(`${activeSeries.label} XC SERIES COMPLETE!`, 'good');
     addStat(`TOTAL TIME: ${formatTime(elapsedTime)}`, 'accent');
     addCta('PLAY AGAIN (SPACE)', startNewGame);
   } else if (state === 'game_over') {
@@ -866,7 +866,16 @@ async function previewSelectedCourse() {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
     if (getCourse().id !== course.id) return;
   }
-  level = buildLevel(0, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel(), getTimeOfDay());
+  level = buildLevel(
+    0,
+    getDifficulty(),
+    course,
+    realSiteData,
+    getRoute().id,
+    getWindLevel(),
+    getTimeOfDay(),
+    currentRandomSeed
+  );
   seedHazardsAndThermals(level, 0, getDifficulty());
   renderer3d.buildWorld(level);
 }
@@ -884,7 +893,8 @@ async function loadLevelAndRebuild() {
     realSiteData,
     spec.routeId,
     getWindLevel(),
-    getTimeOfDay()
+    getTimeOfDay(),
+    currentRandomSeed
   );
   level.id = levelIndex + 1;
   level.singleCourse = spec.singleCourse;
@@ -920,6 +930,9 @@ async function startNewGame() {
   p1TurnTime = null;
   p2TurnTime = null;
   matchWinnerText = '';
+  if (getCourse().isRandom) {
+    currentRandomSeed = Math.floor(Math.random() * 1e9);
+  }
 
   await loadLevelAndRebuild();
   state = 'playing';
@@ -938,6 +951,7 @@ async function startNewGame() {
       vario: varioMode,
       diffIdx: selectedDiffIdx,
       seriesIdx: selectedSeriesIdx,
+      randomSeed: currentRandomSeed,
       levelData: {
         windX: level.windX,
         windZ: level.windZ,
@@ -974,6 +988,9 @@ async function startNextLevel() {
 
   loadingNextLevel = true;
   try {
+    if (levelIndex >= PROCEDURAL_COURSE_COUNT) {
+      currentRandomSeed = Math.floor(Math.random() * 1e9);
+    }
     await loadLevelAndRebuild();
     state = 'playing';
     renderOverlay();
@@ -989,6 +1006,7 @@ async function startNextLevel() {
         vario: varioMode,
         diffIdx: selectedDiffIdx,
         seriesIdx: selectedSeriesIdx,
+        randomSeed: currentRandomSeed,
         levelData: {
           windX: level.windX,
           windZ: level.windZ,
@@ -1744,6 +1762,7 @@ netManager.onMessage = async (msg) => {
     if (typeof msg.vario === 'boolean') varioMode = msg.vario;
     if (typeof msg.diffIdx === 'number') selectedDiffIdx = msg.diffIdx;
     if (typeof msg.seriesIdx === 'number') selectedSeriesIdx = msg.seriesIdx % SERIES_OPTIONS.length;
+    if (typeof msg.randomSeed === 'number') currentRandomSeed = msg.randomSeed;
     if (typeof msg.courseIdx === 'number') selectedCourseIdx = msg.courseIdx % COURSES.length;
     if (typeof msg.windIdx === 'number') selectedWindIdx = msg.windIdx % WIND_LEVELS.length;
     if (typeof msg.timeIdx === 'number') selectedTimeIdx = msg.timeIdx % TIME_OF_DAY.length;
@@ -1767,7 +1786,8 @@ netManager.onMessage = async (msg) => {
       realSiteData,
       spec.routeId,
       getWindLevel(),
-      getTimeOfDay()
+      getTimeOfDay(),
+      currentRandomSeed
     );
     level.id = levelIndex + 1;
     level.singleCourse = spec.singleCourse;
@@ -1880,6 +1900,12 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.key === ' ' || e.key === 'Enter') {
       startNewGame();
+      return;
+    }
+    if ((e.key === 'r' || e.key === 'R') && getCourse().isRandom) {
+      currentRandomSeed = Math.floor(Math.random() * 1e9);
+      sidAudio.playTurn();
+      previewSelectedCourse();
       return;
     }
   }

@@ -336,6 +336,12 @@ export const COURSES = [
     },
   },
   {
+    id: 'random',
+    label: 'RANDOM COURSE',
+    isRandom: true,
+    difficultyBadge: { label: 'VARIED', tone: 'random' },
+  },
+  {
     id: 'mont_st_pierre',
     label: 'MONT-SAINT-PIERRE, QC (REAL)',
     realSiteId: 'mont_st_pierre',
@@ -786,6 +792,194 @@ export function pickBestRealThermalSpot(
   return best;
 }
 
+function createSeededRng(seed) {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const RANDOM_BIOMES = [
+  {
+    theme: 'desert',
+    scenery: 'canyon',
+    prefixes: ['CRIMSON', 'SOLAR', 'OCHRE', 'MESA', 'CANYON'],
+    suffixes: ['GORGE', 'RUN', 'SPIRAL', 'BADLANDS', 'DRIFT'],
+    cliffRange: [95, 115],
+    allowLake: false,
+    noDustDevils: false,
+    skyTop: 0x164280,
+    skyHorizon: 0x96cedf,
+    fogColor: 0xc5b8a4,
+    groundColor: 0xb8683a,
+    duneColor: 0xd48c4f,
+    rockColor: 0x783a22,
+    peakColor: 0xc28052,
+    cliffTopColor: 0xd6a670,
+    sunColor: 0xfff5d6,
+  },
+  {
+    theme: 'desert',
+    scenery: 'mesas',
+    prefixes: ['AMBER', 'SUNSET', 'COPPER', 'SCORCHED', 'DUST'],
+    suffixes: ['FLATS', 'BASIN', 'CORRIDOR', 'MESAS', 'DASH'],
+    cliffRange: [100, 125],
+    allowLake: false,
+    noDustDevils: false,
+    skyTop: 0x261f5e,
+    skyHorizon: 0xd98a6c,
+    fogColor: 0xc99278,
+    groundColor: 0xb35534,
+    duneColor: 0xcc6e3d,
+    rockColor: 0x6e3123,
+    peakColor: 0xa85838,
+    cliffTopColor: 0xcc8e5e,
+    sunColor: 0xffce8f,
+  },
+  {
+    theme: 'valley',
+    scenery: 'hills',
+    prefixes: ['EMERALD', 'CEDAR', 'RIVER', 'MEADOW', 'VERDANT'],
+    suffixes: ['VALLEY', 'CROSSING', 'GLIDE', 'BASIN', 'REACH'],
+    cliffRange: [100, 130],
+    allowLake: true,
+    noDustDevils: true,
+    skyTop: 0x164c8c,
+    skyHorizon: 0x9be0ea,
+    fogColor: 0xb8d6d8,
+    groundColor: 0x4b874a,
+    duneColor: 0x63a056,
+    rockColor: 0x586955,
+    peakColor: 0x7e9178,
+    cliffTopColor: 0x6aa05a,
+    sunColor: 0xfff9e2,
+  },
+  {
+    theme: 'alpine',
+    scenery: 'hills',
+    prefixes: ['GLACIER', 'ALPINE', 'SUMMIT', 'CREST', 'FROST'],
+    suffixes: ['RIDGE', 'PEAKS', 'PASS', 'TOUR', 'CHALLENGE'],
+    cliffRange: [135, 160],
+    allowLake: true,
+    noDustDevils: true,
+    skyTop: 0x14357c,
+    skyHorizon: 0xa9cff4,
+    fogColor: 0xc2d5e8,
+    groundColor: 0x4a7b52,
+    duneColor: 0x5d8f62,
+    rockColor: 0x68727d,
+    peakColor: 0xedf3f8,
+    cliffTopColor: 0x788a75,
+    sunColor: 0xffffff,
+  },
+  {
+    theme: 'alpine',
+    scenery: 'hills',
+    prefixes: ['SIERRA', 'GRANITE', 'TIMBER', 'CASCADE', 'EAGLE'],
+    suffixes: ['SPINE', 'TRAVERSE', 'RUN', 'VALLEY', 'XC'],
+    cliffRange: [120, 148],
+    allowLake: true,
+    noDustDevils: true,
+    skyTop: 0x183f7d,
+    skyHorizon: 0xb4d6eb,
+    fogColor: 0xc7d6df,
+    groundColor: 0x607a49,
+    duneColor: 0x7c8e58,
+    rockColor: 0x7a7b7e,
+    peakColor: 0xd8dfe6,
+    cliffTopColor: 0x8d9571,
+    sunColor: 0xfff9e8,
+  },
+];
+
+/**
+ * Generate a fresh, distinct procedural course definition from a numeric seed.
+ */
+export function generateRandomCourseDef(seed = Math.floor(Math.random() * 1e9)) {
+  const rng = createSeededRng(seed);
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const biome = pick(RANDOM_BIOMES);
+  const name = `${pick(biome.prefixes)} ${pick(biome.suffixes)}`;
+
+  const isOneWay = rng() < 0.55;
+  const cliffY = Math.round(biome.cliffRange[0] + rng() * (biome.cliffRange[1] - biome.cliffRange[0]));
+  const length = isOneWay
+    ? Math.round((5600 + rng() * 4400) / 100) * 100
+    : Math.round((2700 + rng() * 2300) / 100) * 100;
+  const goalDist = isOneWay ? length - 450 : length - 120;
+
+  // Optional lake + lakeside town on non-desert biomes when course is long enough
+  const lakes = [];
+  const towns = [];
+  if (biome.allowLake && length >= 4000 && rng() < 0.58) {
+    const lakeW = Math.round((620 + rng() * 340) / 20) * 20;
+    const lakeStart = Math.round((length * (0.42 + rng() * 0.22)) / 20) * 20;
+    lakes.push({ d0: lakeStart, d1: lakeStart + lakeW });
+    towns.push({ d0: Math.max(400, lakeStart - 220), d1: Math.max(580, lakeStart - 40) });
+  } else if (biome.allowLake && rng() < 0.55) {
+    const t0 = Math.round((length * (0.35 + rng() * 0.35)) / 20) * 20;
+    towns.push({ d0: t0, d1: t0 + 180 });
+  }
+
+  // Distribute 3-6 mountain ridges cleanly, avoiding lakes
+  const mCount = 3 + Math.floor(rng() * (length > 6500 ? 4 : 3));
+  const mountainSpots = [];
+  const spanM = goalDist - 900;
+  for (let i = 0; i < mCount; i++) {
+    const d0 = Math.round(620 + (i / mCount) * spanM);
+    const d1 = Math.round(d0 + Math.min(480, (spanM / mCount) * 0.55));
+    const hitsLake = lakes.some((l) => d1 > l.d0 - 240 && d0 < l.d1 + 240);
+    if (hitsLake) continue;
+    const hScale = Number((0.82 + rng() * 0.52).toFixed(2));
+    const wScale = Number((0.88 + rng() * 0.38).toFixed(2));
+    mountainSpots.push([d0, d1, hScale, wScale]);
+  }
+
+  const tier = Math.min(5, Math.max(2, Math.round(length / 1800)));
+  const stormCount = Math.round(2 + rng() * (tier + 3));
+  const cloudCount = Math.round(24 + (length / 10000) * 28);
+  const startThermals = Math.round(3 + (length / 10000) * 7);
+  const extraThermals = Math.round(4 + (length / 10000) * 10);
+  const thermalRate = Number((1.4 + (length / 10000) * 1.6 + rng() * 0.4).toFixed(2));
+
+  return {
+    name,
+    tagline: isOneWay ? 'GENERATED XC · STRAIGHT OUT TO GOAL' : 'GENERATED XC · OUT AND RETURN',
+    theme: biome.theme,
+    scenery: biome.scenery,
+    singleCourse: true,
+    oneWay: isOneWay,
+    cliffY,
+    goalDist,
+    length,
+    lakes,
+    towns,
+    maxHeadwind: Math.round(5 + rng() * 3),
+    maxTailwind: Math.round(5 + rng() * 3),
+    mountainSpots,
+    tier,
+    cloudCount,
+    startThermals,
+    extraThermals,
+    thermalRate,
+    stormCount,
+    noDustDevils: biome.noDustDevils,
+    skyTop: biome.skyTop,
+    skyHorizon: biome.skyHorizon,
+    fogColor: biome.fogColor,
+    groundColor: biome.groundColor,
+    duneColor: biome.duneColor,
+    rockColor: biome.rockColor,
+    peakColor: biome.peakColor,
+    cliffTopColor: biome.cliffTopColor,
+    sunColor: biome.sunColor,
+    randomSeed: seed,
+  };
+}
+
 export function buildLevel(
   levelIndex,
   diff = DIFFICULTIES[1],
@@ -793,13 +987,17 @@ export function buildLevel(
   realSiteData = null,
   routeMode = null,
   windLevel = WIND_LEVELS[1],
-  timeOfDay = TIME_OF_DAY[0]
+  timeOfDay = TIME_OF_DAY[0],
+  randomSeed = null
 ) {
   const windMult = windLevel?.mult ?? 1.35;
   const windGustAmp = windLevel?.gustAmp ?? 3.0;
   const tod = timeOfDay || TIME_OF_DAY[0];
   const isGolden = tod.id === 'golden';
-  const single = course?.def;
+  const generatedDef = course?.isRandom
+    ? generateRandomCourseDef(typeof randomSeed === 'number' ? randomSeed : Math.floor(Math.random() * 1e9))
+    : null;
+  const single = generatedDef || course?.def;
   const baseDef = single || LEVELS[levelIndex % LEVELS.length];
   const extra = single ? 0 : Math.max(0, levelIndex - 2);
   let resolvedRoute = routeMode || (baseDef.oneWay ? 'one_way' : 'out_back');
