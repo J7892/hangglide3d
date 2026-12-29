@@ -39,7 +39,6 @@ const btnMenu = document.getElementById('btn-menu');
 const btnWing = document.getElementById('btn-wing');
 const btnCam = document.getElementById('btn-cam');
 const btnUnits = document.getElementById('btn-units');
-const btnGfx = document.getElementById('btn-gfx');
 const btnFull = document.getElementById('btn-full');
 const btnSound = document.getElementById('btn-sound');
 const btnGuide = document.getElementById('btn-guide');
@@ -107,7 +106,6 @@ let speedUnits = localStorage.getItem(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
 let controlMode = localStorage.getItem(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
 // Default to inverted pitch (Up = Dive, Down = Flare)
 let invertedPitch = localStorage.getItem(INVERTED_KEY) !== 'false';
-let retroMode = false;
 
 let levelIndex = 0;
 let level = buildLevel(0, DIFFICULTIES[1]);
@@ -178,9 +176,6 @@ function syncToolbar() {
 
   btnUnits.textContent = speedUnits === 'kmh' ? 'KM/H' : 'MPH';
 
-  btnGfx.setAttribute('aria-pressed', String(retroMode));
-  btnGfx.textContent = retroMode ? 'GFX: RETRO' : 'GFX: MODERN';
-
   if (btnFull) {
     const isFull = Boolean(document.fullscreenElement);
     btnFull.setAttribute('aria-pressed', String(isFull));
@@ -245,13 +240,6 @@ function toggleSpeedUnits() {
   } catch {
     // ignore
   }
-  syncToolbar();
-  glCanvas.focus();
-}
-
-function toggleGraphicsStyle() {
-  retroMode = !retroMode;
-  renderer3d.setRetroMode(retroMode);
   syncToolbar();
   glCanvas.focus();
 }
@@ -1318,7 +1306,6 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'e') keys.glanceR = true;
   else if (k === 'v') toggleCameraMode();
   else if (k === 'f') toggleFullScreen();
-  else if (k === 'g') toggleGraphicsStyle();
   else if (k === 'm') toggleMute();
   else if (k === 't') {
     const lr = getLocalRacer();
@@ -1393,7 +1380,6 @@ btnMenu.addEventListener('click', returnToMenu);
 btnWing.addEventListener('click', toggleWingType);
 btnCam.addEventListener('click', toggleCameraMode);
 btnUnits.addEventListener('click', toggleSpeedUnits);
-btnGfx.addEventListener('click', toggleGraphicsStyle);
 if (btnFull) btnFull.addEventListener('click', toggleFullScreen);
 btnSound.addEventListener('click', toggleMute);
 btnGuide.addEventListener('click', () => {

@@ -29,7 +29,6 @@ export class Renderer3D {
     this.camera = new THREE.PerspectiveCamera(72, 16 / 10, 0.12, 5200);
     this.camera.rotation.order = 'YXZ';
 
-    this.retroMode = false;
     this.cameraMode = 'fpv'; // 'fpv' | 'chase'
     this.lookYawOffset = 0;
     this.lookPitchOffset = 0;
@@ -130,12 +129,6 @@ export class Renderer3D {
     });
   }
 
-  setRetroMode(enabled) {
-    this.retroMode = enabled;
-    this.canvas.style.imageRendering = enabled ? 'pixelated' : 'auto';
-    this.resize();
-  }
-
   resize() {
     const parent = this.canvas.parentElement;
     const w = parent ? parent.clientWidth : window.innerWidth;
@@ -144,16 +137,8 @@ export class Renderer3D {
 
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-
-    if (this.retroMode) {
-      // Crisp low-res retro 3D mode (like C64/early 90s flight sim)
-      this.renderer.setPixelRatio(1);
-      const scale = Math.min(1, 360 / w);
-      this.renderer.setSize(Math.max(240, Math.round(w * scale)), Math.max(150, Math.round(h * scale)), false);
-    } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      this.renderer.setSize(w, h, false);
-    }
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h, false);
   }
 
   clearGroup(group) {
