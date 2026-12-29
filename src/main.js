@@ -1388,6 +1388,31 @@ function handleFlightOutcomes(localStatus) {
   }
 }
 
+function isOrbitCameraView() {
+  const lr = getLocalRacer();
+  return (
+    renderer3d.cameraMode === 'chase' ||
+    lr.state === 'crashing' ||
+    lr.state === 'crashed'
+  );
+}
+
+function updateCameraLook(dt) {
+  const orbitMode = isOrbitCameraView();
+  const gpLookYaw = gpState ? gpState.lookYaw * (orbitMode ? Math.PI / 1.35 : 1) : 0;
+  const gpLookPitch = gpState ? gpState.lookPitch : 0;
+  const gpGlanceL = gpState?.glanceL || false;
+  const gpGlanceR = gpState?.glanceR || false;
+  const targetLookYaw =
+    (keys.glanceL || gpGlanceL ? 0.85 : 0) +
+    (keys.glanceR || gpGlanceR ? -0.85 : 0) +
+    (pointerDragging ? dragYaw : 0) +
+    gpLookYaw;
+  const targetLookPitch = (pointerDragging ? dragPitch : 0) + gpLookPitch;
+  renderer3d.lookYawOffset += (targetLookYaw - renderer3d.lookYawOffset) * Math.min(1, dt * 10);
+  renderer3d.lookPitchOffset += (targetLookPitch - renderer3d.lookPitchOffset) * Math.min(1, dt * 10);
+}
+
 function updatePlaying(dt) {
   updateClouds(dt);
   const isGuestNet = gameMode === 'net_2p' && netManager.role === 'guest';
@@ -1400,20 +1425,6 @@ function updatePlaying(dt) {
 
   const lr = getLocalRacer();
   const rr = getRemoteRacer();
-
-  // Glance / free-look camera offsets (rotates pilot's head independently of glider frame)
-  const gpLookYaw = gpState ? gpState.lookYaw : 0;
-  const gpLookPitch = gpState ? gpState.lookPitch : 0;
-  const gpGlanceL = gpState?.glanceL || false;
-  const gpGlanceR = gpState?.glanceR || false;
-  const targetLookYaw =
-    (keys.glanceL || gpGlanceL ? 0.85 : 0) +
-    (keys.glanceR || gpGlanceR ? -0.85 : 0) +
-    (pointerDragging ? dragYaw : 0) +
-    gpLookYaw;
-  const targetLookPitch = (pointerDragging ? dragPitch : 0) + gpLookPitch;
-  renderer3d.lookYawOffset += (targetLookYaw - renderer3d.lookYawOffset) * Math.min(1, dt * 10);
-  renderer3d.lookPitchOffset += (targetLookPitch - renderer3d.lookPitchOffset) * Math.min(1, dt * 10);
 
   if (glider.state === 'ready' && (!isGuestNet || racer2.state === 'ready')) {
     sidAudio.updateWindRush(0, false);
@@ -1824,9 +1835,9 @@ window.addEventListener('keyup', (e) => {
   else if (k === 'e') keys.glanceR = false;
 });
 
-// Mouse-drag free-look inside 3D cockpit
+// Mouse-drag free-look inside 3D cockpit (FPV) or full 360° orbit in Chase / Wrecked views
 glCanvas.addEventListener('pointerdown', (e) => {
-  if (state !== 'playing') return;
+  if (state === 'title') return;
   sidAudio.ensureContext();
   pointerDragging = true;
   dragStartX = e.clientX;
@@ -1840,8 +1851,14 @@ glCanvas.addEventListener('pointermove', (e) => {
   if (!pointerDragging) return;
   const dx = e.clientX - dragStartX;
   const dy = e.clientY - dragStartY;
-  dragYaw = Math.max(-1.35, Math.min(1.35, -dx * 0.005));
-  dragPitch = Math.max(-0.55, Math.min(0.85, -dy * 0.004));
+  if (isOrbitCameraView()) {
+    // Full 360°+ unrestricted horizontal orbit around glider in Chase Cam & wrecked views
+    dragYaw = -dx * 0.0075;
+    dragPitch = Math.max(-0.75, Math.min(0.85, -dy * 0.0045));
+  } else {
+    dragYaw = Math.max(-1.45, Math.min(1.45, -dx * 0.005));
+    dragPitch = Math.max(-0.55, Math.min(0.85, -dy * 0.004));
+  }
 });
 
 const endDrag = () => {
@@ -2011,23 +2028,26 @@ function loop(now) {
   if (state === 'title') {
     elapsed += dt;
     updateClouds(dt);
-  } else if (state === 'playing') {
-    const simDt = dt * getSimSpeed();
-    elapsed += simDt;
-    const steps = Math.max(1, Math.ceil(simDt / MAX_SUB_DT));
-    const subDt = simDt / steps;
-    for (let s = 0; s < steps; s++) {
-      updatePlaying(subDt);
-      if (state !== 'playing') break;
-    }
-  } else if (state === 'level_clear' && gameMode !== '2p_turn' && !level.singleCourse) {
-    elapsed += dt;
-    if (!(gameMode === 'net_2p' && netManager.role === 'guest')) {
-      stateTimer += dt;
-      if (stateTimer >= 2.6) startNextLevel();
-    }
   } else {
-    elapsed += dt;
+    updateCameraLook(dt);
+    if (state === 'playing') {
+      const simDt = dt * getSimSpeed();
+      elapsed += simDt;
+      const steps = Math.max(1, Math.ceil(simDt / MAX_SUB_DT));
+      const subDt = simDt / steps;
+      for (let s = 0; s < steps; s++) {
+        updatePlaying(subDt);
+        if (state !== 'playing') break;
+      }
+    } else if (state === 'level_clear' && gameMode !== '2p_turn' && !level.singleCourse) {
+      elapsed += dt;
+      if (!(gameMode === 'net_2p' && netManager.role === 'guest')) {
+        stateTimer += dt;
+        if (stateTimer >= 2.6) startNextLevel();
+      }
+    } else {
+      elapsed += dt;
+    }
   }
 
   const localRacer = getLocalRacer();

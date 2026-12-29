@@ -1181,10 +1181,15 @@ export class Renderer3D {
         );
 
         const camDist = 6 + flipT * 10;
-        const camH = 3.2 + flipT * 3.8;
-        const backX = Math.sin(localRacer.yaw) * camDist;
-        const backZ = Math.cos(localRacer.yaw) * camDist;
-        this.camera.position.set(localRacer.x + backX, groundY + camH, localRacer.z + backZ);
+        const baseElev = Math.atan2(3.2 + flipT * 3.8, camDist);
+        const orbitYaw = localRacer.yaw + this.lookYawOffset;
+        const orbitElev = Math.max(0.08, Math.min(1.18, baseElev - this.lookPitchOffset));
+        const horiz = Math.cos(orbitElev) * camDist;
+        const camX = localRacer.x + Math.sin(orbitYaw) * horiz;
+        const camZ = localRacer.z + Math.cos(orbitYaw) * horiz;
+        const camGround = sampleTerrainHeight(camX, camZ, level);
+        const camY = Math.max(groundY + 1.2 + Math.sin(orbitElev) * camDist, camGround + 1.5);
+        this.camera.position.set(camX, camY, camZ);
         this.camera.lookAt(localRacer.x, groundY + 1.2, localRacer.z);
       } else if (isFpv) {
         if (this.playerThirdWing) {
@@ -1229,15 +1234,16 @@ export class Renderer3D {
         this.playerThirdWing.rotation.z =
           localRacer.state === 'falling' ? localRacer.tumbleRoll : -this.smoothedRoll;
 
-        // Orbit chase camera smoothly with Q/E glance or mouse-drag look-around
+        // Orbit chase camera smoothly (full 360° with mouse drag, Q/E glance, or gamepad stick)
         const orbitYaw = localRacer.yaw + this.lookYawOffset;
-        const orbitElev = Math.max(-0.45, Math.min(1.05, 0.32 - this.lookPitchOffset));
+        const orbitElev = Math.max(-0.45, Math.min(1.15, 0.32 - this.lookPitchOffset));
         const dist = 16.8;
         const horiz = Math.cos(orbitElev) * dist;
-        const backX = Math.sin(orbitYaw) * horiz;
-        const backZ = Math.cos(orbitYaw) * horiz;
-        const camY = localRacer.y + Math.sin(orbitElev) * dist;
-        this.camera.position.set(localRacer.x + backX, camY, localRacer.z + backZ);
+        const camX = localRacer.x + Math.sin(orbitYaw) * horiz;
+        const camZ = localRacer.z + Math.cos(orbitYaw) * horiz;
+        const camGround = sampleTerrainHeight(camX, camZ, level);
+        const camY = Math.max(localRacer.y + Math.sin(orbitElev) * dist, camGround + 1.5);
+        this.camera.position.set(camX, camY, camZ);
         this.camera.lookAt(localRacer.x, localRacer.y + 0.5, localRacer.z);
       }
     }
