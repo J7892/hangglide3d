@@ -352,9 +352,20 @@ function syncToolbar() {
   }
 
   if (btnFull) {
-    const isFull = Boolean(document.fullscreenElement);
-    btnFull.setAttribute('aria-pressed', String(isFull));
-    btnFull.textContent = isFull ? 'EXIT FULL' : 'FULL SCREEN';
+    const isStandalonePwa =
+      window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)')?.matches ||
+      window.navigator.standalone === true;
+    const canFullscreen =
+      typeof document.documentElement.requestFullscreen === 'function' ||
+      typeof document.documentElement.webkitRequestFullscreen === 'function';
+    if (isStandalonePwa || !canFullscreen) {
+      btnFull.hidden = true;
+    } else {
+      btnFull.hidden = false;
+      const isFull = Boolean(document.fullscreenElement);
+      btnFull.setAttribute('aria-pressed', String(isFull));
+      btnFull.textContent = isFull ? 'EXIT FULL' : 'FULL SCREEN';
+    }
   }
 
   btnSound.setAttribute('aria-pressed', String(sidAudio.muted));
@@ -2228,3 +2239,10 @@ function loop(now) {
 }
 
 requestAnimationFrame(loop);
+
+// Register PWA Service Worker for Home Screen installability & fast cached loads
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
