@@ -7,7 +7,7 @@ import {
   MAX_FLIGHT_Y,
   getPolarSink,
   getWindAt,
-  isOverWater,
+  isPointOverWater,
   sampleTerrainHeight,
 } from './world.js';
 
@@ -227,7 +227,7 @@ function decide(racer, level, wing, varioMode) {
   // 3. If low or needing lake altitude, steer toward best reachable thermal
   if (estY < wantedAlt || needLakeHeight) {
     const bestTh = seen.thermals
-      .filter((t) => !isOverWater(level, t.z, 20))
+      .filter((t) => !isPointOverWater(level, t.x, t.z, 20))
       .sort((a, b) => {
         const da = Math.hypot(a.x - racer.x, a.z - racer.z);
         const db = Math.hypot(b.x - racer.x, b.z - racer.z);

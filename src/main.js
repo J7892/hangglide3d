@@ -16,6 +16,7 @@ import {
   createThermalAt,
   getWindAt,
   isOverWater,
+  isPointOverWater,
   sampleTerrainHeight,
   seedHazardsAndThermals,
 } from './world.js';
@@ -862,9 +863,9 @@ function updateClouds(dt) {
       c.speedZ = Math.abs(c.speedZ);
     }
 
-    if (c.isStorm && !isOverWater(level, c.z, 50) && c.darkness < 1) {
+    if (c.isStorm && !isPointOverWater(level, c.x, c.z, 50) && c.darkness < 1) {
       c.darkness = Math.min(1, c.darkness + c.cycleSpeed * 0.4 * dt);
-    } else if (isOverWater(level, c.z, 20)) {
+    } else if (isPointOverWater(level, c.x, c.z, 20)) {
       c.maturity = Math.max(0.2, (c.maturity ?? 0.5) - dt * 0.25);
     } else if (!c.isStorm) {
       const baseMat = c.inStreet ? 0.85 : 0.62;
@@ -908,7 +909,7 @@ function updateThermalsAndHazards(dt) {
         (c) =>
           c.z <= usableMaxZ &&
           c.z >= usableMinZ &&
-          !isOverWater(level, c.z, 45) &&
+          !isPointOverWater(level, c.x, c.z, 45) &&
           (c.isStorm || c.inStreet || (c.maturity ?? 1) >= 0.6) &&
           !level.thermals.some((th) => Math.hypot(th.x - c.x, th.z - c.z) < (level.realSite ? 300 : 85))
       );
@@ -951,7 +952,7 @@ function updateThermalsAndHazards(dt) {
       th.reveal = Math.min(1, th.reveal + dt * 1.4);
       th.x += level.windX * 0.55 * dt;
       th.z += level.windZ * 0.55 * dt;
-      if (isOverWater(level, th.z, 0)) th.life = Math.min(th.life, 1.0);
+      if (isPointOverWater(level, th.x, th.z, 0)) th.life = Math.min(th.life, 1.0);
       th.bottomY = sampleTerrainHeight(th.x, th.z, level);
       th.life -= dt;
       if (th.life <= 0) level.thermals.splice(i, 1);

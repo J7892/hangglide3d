@@ -11,6 +11,7 @@ import {
   getWindAt,
   getRidgeEffectAt,
   isOverWater,
+  isPointOverWater,
   sampleTerrainHeight,
 } from './world.js';
 
@@ -509,11 +510,8 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
 
       if (level.realSite) {
         // Coastal or lake real sites (e.g. Mont-Saint-Pierre, Lake Annecy): touching down on water splashes down
-        const metaWaterY = level.realSite.meta?.waterY;
-        const hitRealWater =
-          (level.realSite.meta?.hasOcean && terrainY < 1.2) ||
-          (typeof metaWaterY === 'number' && terrainY <= metaWaterY + 0.8);
-        if (hitRealWater) {
+        if (isPointOverWater(level, racer.x, racer.z, 0)) {
+          const metaWaterY = level.realSite.meta?.waterY;
           const wy = typeof metaWaterY === 'number' ? metaWaterY : 1.2;
           racer.y = wy;
           racer.vx = racer.vy = racer.vz = 0;

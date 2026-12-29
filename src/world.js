@@ -400,13 +400,60 @@ function smoothstep(edge0, edge1, x) {
 }
 
 /**
- * True when world z is over a lake (or within margin of its shoreline).
- * Outbound distance d = -z; lake covers d in [l.d0, l.d1] (so z in [-l.d1, -l.d0]).
+ * True when world z is over a procedural lake (or within margin of its shoreline).
  */
 export function isOverWater(level, z, margin = 0) {
   if (!level?.lakes || level.lakes.length === 0) return false;
   const d = -z;
   return level.lakes.some((l) => d > l.d0 - margin && d < l.d1 + margin);
+}
+
+/**
+ * Unified 2D water check across BOTH procedural lakes and real-world ocean/lakes (e.g. Lake Annecy, St. Lawrence).
+ */
+export function isPointOverWater(level, x, z, margin = 0) {
+  if (isOverWater(level, z, margin)) return true;
+  if (!level?.realSite?.meta) return false;
+
+  const meta = level.realSite.meta;
+  const h = sampleTerrainHeight(x, z, level);
+
+  if (meta.hasOcean) {
+    if (h < 1.8) return true;
+    if (margin > 0) {
+      return (
+        sampleTerrainHeight(x + margin, z, level) < 1.8 ||
+        sampleTerrainHeight(x - margin, z, level) < 1.8 ||
+        sampleTerrainHeight(x, z + margin, level) < 1.8 ||
+        sampleTerrainHeight(x, z - margin, level) < 1.8
+      );
+    }
+    return false;
+  }
+
+  if (typeof meta.waterY === 'number') {
+    const wy = meta.waterY;
+    const isFlatLake = (px, pz) => {
+      const ch = sampleTerrainHeight(px, pz, level);
+      if (Math.abs(ch - wy) > 2.6) return false;
+      const eps = 35;
+      const d1 = Math.abs(sampleTerrainHeight(px + eps, pz, level) - ch);
+      const d2 = Math.abs(sampleTerrainHeight(px - eps, pz, level) - ch);
+      const d3 = Math.abs(sampleTerrainHeight(px, pz + eps, level) - ch);
+      const d4 = Math.abs(sampleTerrainHeight(px, pz - eps, level) - ch);
+      return Math.max(d1, d2, d3, d4) <= 2.4;
+    };
+    if (isFlatLake(x, z)) return true;
+    if (margin > 0) {
+      return (
+        isFlatLake(x + margin, z) ||
+        isFlatLake(x - margin, z) ||
+        isFlatLake(x, z + margin) ||
+        isFlatLake(x, z - margin)
+      );
+    }
+  }
+  return false;
 }
 
 /**
@@ -620,7 +667,7 @@ export function createThermalAt(x, z, level, strength = 11.5, radius = 78, immed
 }
 
 export function clearOfSinkZone(tx, tz, radius, level) {
-  if (isOverWater(level, tz, 45)) return false;
+  if (isPointOverWater(level, tx, tz, 45)) return false;
   for (const sz of level.sinkZones) {
     const dist = Math.hypot(tx - sz.x, tz - sz.z);
     if (dist < radius * 0.75 + sz.radius + 10) return false;
@@ -683,10 +730,12 @@ export function buildLevel(
     const clouds = [];
     const totalClouds = def.cloudCount || 36;
     const stormTarget = Math.max(1, Math.min(6, def.stormCount + diff.stormDelta));
+    const tempReal = { realSite: realSiteData };
     for (let i = 0; i < totalClouds; i++) {
-      const isStorm = i > 2 && i < 3 + stormTarget;
       const cx = Math.round((Math.random() - 0.5) * realSiteData.worldSpan * 0.72);
       const cz = Math.round((Math.random() - 0.5) * realSiteData.worldSpan * 0.72);
+      const overWater = isPointOverWater(tempReal, cx, cz, 50);
+      const isStorm = i > 2 && i < 3 + stormTarget && !overWater;
       clouds.push({
         id: i,
         x: cx,
@@ -696,9 +745,9 @@ export function buildLevel(
         speedX: (Math.random() - 0.5) * 2.5,
         speedZ: (Math.random() - 0.5) * 2.5,
         isStorm,
-        inStreet: i >= 10 && i <= 12,
+        inStreet: i >= 10 && i <= 12 && !overWater,
         darkness: isStorm ? 0.25 + Math.random() * 0.3 : 0,
-        maturity: 0.55 + Math.random() * 0.45,
+        maturity: overWater ? 0.22 : 0.55 + Math.random() * 0.45,
         cycleSpeed: isStorm ? 0.06 : 0.035,
         phase: Math.random() * Math.PI * 2,
         preStrike: false,
@@ -868,6 +917,7 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     for (let i = 0; i < sinkCount; i++) {
       const sx = Math.round((Math.random() - 0.5) * span);
       const sz = Math.round((Math.random() - 0.5) * span);
+      if (isPointOverWater(level, sx, sz, 45)) continue;
       level.sinkZones.push({
         id: i,
         x: sx,
@@ -882,20 +932,19 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     level.dustDevils = [];
     level.thermals = [];
 
-    // Iconic Mount 7 "House Thermal" right out in front of launch over the west slope
+    // Iconic "House Thermal" right out in front of launch (skip if launch faces directly over water)
     const lx = level.launchX - Math.sin(level.launchYaw) * 520;
     const lz = level.launchZ - Math.cos(level.launchYaw) * 520;
-    const house = createThermalAt(lx, lz, level, 13.5, 220, true);
-    house.life = 999;
-    level.thermals.push(house);
+    if (!isPointOverWater(level, lx, lz, 40)) {
+      const house = createThermalAt(lx, lz, level, 13.5, 220, true);
+      house.life = 999;
+      level.thermals.push(house);
+    }
 
     const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
-    const hasOcean = Boolean(level.realSite.meta?.hasOcean);
-    const waterY = level.realSite.meta?.waterY;
     for (const c of level.clouds) {
       if (level.thermals.length >= targetCount) break;
-      const gh = sampleTerrainHeight(c.x, c.z, level);
-      if ((hasOcean && gh < 1.8) || (typeof waterY === 'number' && gh <= waterY + 1.2)) continue;
+      if (isPointOverWater(level, c.x, c.z, 45)) continue;
       if (!clearOfSinkZone(c.x, c.z, 210, level)) continue;
       level.thermals.push(createThermalAt(c.x, c.z, level, c.isStorm ? 16.0 : 12.0, 210, true));
     }
