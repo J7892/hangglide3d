@@ -129,7 +129,7 @@ window.addEventListener('resize', () => {
 });
 
 // Input state
-const keys = { left: false, right: false, up: false, down: false, glanceL: false, glanceR: false };
+const keys = { left: false, right: false, up: false, down: false, glanceL: false, glanceR: false, glanceU: false, glanceD: false };
 let pointerDragging = false;
 let dragPointerId = null;
 let dragStartX = 0;
@@ -508,8 +508,8 @@ function syncPitchLegend() {
   const legendPitch = document.getElementById('legend-pitch');
   if (legendPitch) {
     legendPitch.innerHTML = invertedPitch
-      ? '<kbd>↑</kbd><kbd>↓</kbd> / <kbd>W</kbd><kbd>S</kbd> Dive / Flare'
-      : '<kbd>↑</kbd><kbd>↓</kbd> / <kbd>W</kbd><kbd>S</kbd> Flare / Dive';
+      ? '<kbd>↑</kbd><kbd>↓</kbd> Dive / Flare'
+      : '<kbd>↑</kbd><kbd>↓</kbd> Flare / Dive';
   }
 }
 syncPitchLegend();
@@ -904,7 +904,7 @@ function resetRacers() {
   bannerTimer = 0;
   dragYaw = 0;
   dragPitch = 0;
-  keys.left = keys.right = keys.up = keys.down = keys.glanceL = keys.glanceR = false;
+  keys.left = keys.right = keys.up = keys.down = keys.glanceL = keys.glanceR = keys.glanceU = keys.glanceD = false;
 }
 
 async function previewSelectedCourse() {
@@ -1585,7 +1585,11 @@ function updateCameraLook(dt) {
     (keys.glanceR || gpGlanceR ? -0.85 : 0) +
     (pointerDragging ? dragYaw : 0) +
     gpLookYaw;
-  const targetLookPitch = (pointerDragging ? dragPitch : 0) + gpLookPitch;
+  const targetLookPitch =
+    (keys.glanceU ? 0.55 : 0) +
+    (keys.glanceD ? -0.55 : 0) +
+    (pointerDragging ? dragPitch : 0) +
+    gpLookPitch;
   renderer3d.lookYawOffset += (targetLookYaw - renderer3d.lookYawOffset) * Math.min(1, dt * 10);
   renderer3d.lookPitchOffset += (targetLookPitch - renderer3d.lookPitchOffset) * Math.min(1, dt * 10);
 }
@@ -1615,7 +1619,7 @@ function updatePlaying(dt) {
 
   const callbacks = {
     onThermalBoost: (combo) => {
-      sidAudio.playThermalLift(combo);
+      if (!varioMode) sidAudio.playThermalLift(combo);
     },
     onDustDevil: () => {
       sidAudio.playTurn();
@@ -1969,16 +1973,18 @@ window.addEventListener('keydown', (e) => {
   }
 
   const k = e.key.toLowerCase();
-  if (e.key === 'ArrowLeft' || k === 'a') keys.left = true;
-  else if (e.key === 'ArrowRight' || k === 'd') keys.right = true;
-  else if (e.key === 'ArrowUp' || k === 'w') {
+  if (e.key === 'ArrowLeft') keys.left = true;
+  else if (e.key === 'ArrowRight') keys.right = true;
+  else if (e.key === 'ArrowUp') {
     if (!keys.up) tapSetSpeed(invertedPitch ? 1 : -1);
     keys.up = true;
-  } else if (e.key === 'ArrowDown' || k === 's') {
+  } else if (e.key === 'ArrowDown') {
     if (!keys.down) tapSetSpeed(invertedPitch ? -1 : 1);
     keys.down = true;
-  } else if (k === 'q') keys.glanceL = true;
-  else if (k === 'e') keys.glanceR = true;
+  } else if (k === 'a' || k === 'q') keys.glanceL = true;
+  else if (k === 'd' || k === 'e') keys.glanceR = true;
+  else if (k === 'w') keys.glanceU = true;
+  else if (k === 's') keys.glanceD = true;
   else if (k === 'v') toggleCameraMode();
   else if (k === 'x') cycleSimSpeed();
   else if (k === 'f') toggleFullScreen();
@@ -2018,12 +2024,14 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
-  if (e.key === 'ArrowLeft' || k === 'a') keys.left = false;
-  else if (e.key === 'ArrowRight' || k === 'd') keys.right = false;
-  else if (e.key === 'ArrowUp' || k === 'w') keys.up = false;
-  else if (e.key === 'ArrowDown' || k === 's') keys.down = false;
-  else if (k === 'q') keys.glanceL = false;
-  else if (k === 'e') keys.glanceR = false;
+  if (e.key === 'ArrowLeft') keys.left = false;
+  else if (e.key === 'ArrowRight') keys.right = false;
+  else if (e.key === 'ArrowUp') keys.up = false;
+  else if (e.key === 'ArrowDown') keys.down = false;
+  else if (k === 'a' || k === 'q') keys.glanceL = false;
+  else if (k === 'd' || k === 'e') keys.glanceR = false;
+  else if (k === 'w') keys.glanceU = false;
+  else if (k === 's') keys.glanceD = false;
 });
 
 // Mouse-drag / right-thumb free-look inside 3D cockpit (FPV) or full 360° orbit in Chase / Wrecked views
