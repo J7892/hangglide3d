@@ -1,0 +1,71 @@
+{
+  "id": "rio",
+  "name": "CORCOVADO, RIO DE JANEIRO",
+  "tagline": "3D TOPOGRAPHY & SKYLINE \u00b7 CHRIST THE REDEEMER TO SUGARLOAF",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 3111,
+  "ty0": 4630,
+  "minElevM": 0.0,
+  "maxElevM": 962.0,
+  "worldSpan": 15900.0,
+  "worldMaxH": 850.4,
+  "speedScale": 0.45,
+  "waterY": 0.0,
+  "waterTol": 0.65,
+  "waterPlaneY": 0.45,
+  "hasBuildings": true,
+  "landmark": {
+    "type": "christ_redeemer",
+    "x": -1107.9,
+    "y": 503.0,
+    "z": 3339.1,
+    "yaw": -1.5174,
+    "scale": 0.884
+  },
+  "prevailingWind": {
+    "wx": -3.2,
+    "wz": -2.4
+  },
+  "cloudY": 1680,
+  "maxFlightY": 1610,
+  "launch": {
+    "lat": -22.95192,
+    "lon": -43.21049,
+    "x": -1107.9,
+    "z": 3339.1,
+    "elevM": 569.0,
+    "y": 511.0,
+    "baseY": 503.0,
+    "yaw": -1.5174
+  },
+  "turnPylon": {
+    "name": "Sugarloaf Mountain TP1",
+    "lat": -22.94917,
+    "lon": -43.15458,
+    "x": 3949.4,
+    "z": 3069.0,
+    "elevM": 353.0,
+    "y": 312.0
+  },
+  "turnPylon2": {
+    "name": "Dois Irm\u00e3os / Leblon TP2",
+    "lat": -22.9875,
+    "lon": -43.232,
+    "x": -3053.5,
+    "z": 6834.6,
+    "elevM": 60.0,
+    "y": 53.0
+  },
+  "finishPylon": {
+    "name": "Copacabana Beach LZ",
+    "lat": -22.971,
+    "lon": -43.1855,
+    "x": 1152.6,
+    "z": 5213.5,
+    "elevM": 14.0,
+    "y": 12.4
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}

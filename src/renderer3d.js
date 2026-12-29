@@ -874,6 +874,69 @@ export class Renderer3D {
       tower.add(beacon);
 
       this.worldGroup.add(tower);
+    } else if (lm.type === 'christ_redeemer') {
+      // Christ the Redeemer on Corcovado summit (heroic 1.5x scale so silhouette reads clearly over Rio)
+      const s = (lm.scale || 0.884) * 1.55;
+      const monument = new THREE.Group();
+      monument.position.set(lm.x, lm.y, lm.z);
+      monument.rotation.y = lm.yaw ?? -1.55;
+
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0xe6e1d6,
+        roughness: 0.72,
+        metalness: 0.06,
+      });
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0xc2bcb0,
+        roughness: 0.82,
+        metalness: 0.05,
+      });
+
+      // Summit circular observation plaza & 8m Art Deco pedestal
+      const terrace = new THREE.Mesh(
+        new THREE.CylinderGeometry(18 * s, 21 * s, 4 * s, 20),
+        baseMat
+      );
+      terrace.position.y = 1.5 * s;
+      monument.add(terrace);
+
+      const pedestal = new THREE.Mesh(
+        new THREE.BoxGeometry(8.5 * s, 9 * s, 8.5 * s),
+        baseMat
+      );
+      pedestal.position.y = 7.5 * s;
+      monument.add(pedestal);
+
+      // Draped robe torso (30m statue height above pedestal)
+      const robe = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2 * s, 5.4 * s, 25 * s, 12),
+        stoneMat
+      );
+      robe.position.y = 24.5 * s;
+      monument.add(robe);
+
+      // Iconic 28m outstretched arms & draped sleeves
+      const arms = new THREE.Mesh(
+        new THREE.BoxGeometry(28 * s, 3.2 * s, 2.8 * s),
+        stoneMat
+      );
+      arms.position.y = 33.5 * s;
+      monument.add(arms);
+
+      const sleeveDrop = new THREE.Mesh(
+        new THREE.BoxGeometry(22 * s, 4.2 * s, 2.2 * s),
+        stoneMat
+      );
+      sleeveDrop.position.y = 31.2 * s;
+      monument.add(sleeveDrop);
+
+      // Sculpted head tilted gently down over Guanabara Bay
+      const head = new THREE.Mesh(new THREE.SphereGeometry(2.4 * s, 12, 10), stoneMat);
+      head.scale.set(0.9, 1.15, 0.95);
+      head.position.set(0, 39.2 * s, -0.5 * s);
+      monument.add(head);
+
+      this.worldGroup.add(monument);
     }
   }
 

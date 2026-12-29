@@ -485,6 +485,30 @@ export const COURSES = [
       sunColor: 0xfff7e2,
     },
   },
+  {
+    id: 'rio',
+    label: 'CORCOVADO, RIO DE JANEIRO (3D CITY)',
+    realSiteId: 'rio',
+    def: {
+      name: 'CORCOVADO, RIO DE JANEIRO',
+      tagline: '3D TOPOGRAPHY & SKYLINE · CHRIST THE REDEEMER TO SUGARLOAF',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 34,
+      startThermals: 8,
+      extraThermals: 10,
+      thermalRate: 2.4,
+      stormCount: 2,
+      skyTop: 0x124b94,
+      skyHorizon: 0x9cd8f0,
+      fogColor: 0xbdd8e6,
+      groundColor: 0x2d5e3a,
+      sunColor: 0xfffbe8,
+    },
+  },
 ];
 
 export const PROCEDURAL_COURSE_COUNT = 5;
