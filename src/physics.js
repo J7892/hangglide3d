@@ -64,8 +64,57 @@ export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
     activeRidge: 0,
     buffetAmount: 0,
     groundSpeed: 0,
+    landingReport: null,
     ai: null,
   };
+}
+
+function evaluateLanding(racer, level, wind) {
+  const wing = getWingSpecs(racer);
+  const airspeed = getAirspeed(racer);
+  const sink = Math.abs(Math.min(0, racer.vy));
+  const fx = -Math.sin(racer.yaw);
+  const fz = -Math.cos(racer.yaw);
+  const headwind = -(wind.wx * fx + wind.wz * fz);
+  const windSpd = Math.hypot(wind.wx, wind.wz);
+
+  const flared = airspeed <= wing.trimSpeed - 1.2 || racer.pitch < -0.25;
+  const softSink = sink <= 2.6;
+  const intoWind = windSpd < 2.5 || headwind >= windSpd * 0.35;
+
+  let score = 0;
+  if (flared) score += 2;
+  if (softSink) score += 2;
+  else if (sink <= 5.0) score += 1;
+  if (intoWind) score += 1;
+
+  const notes = [];
+  if (flared && softSink) notes.push('SMOOTH FLARE');
+  else if (softSink) notes.push('GENTLE TOUCHDOWN');
+  else notes.push('FAST APPROACH');
+
+  if (windSpd >= 2.5) {
+    notes.push(intoWind ? 'INTO WIND' : headwind < -2.5 ? 'DOWNWIND' : 'CROSSWIND');
+  }
+
+  if (level.realSite) {
+    const lzDist = Math.round(Math.hypot(racer.x - level.finishX, racer.z - level.finishZ));
+    if (lzDist <= 55) {
+      notes.push(`LZ BULLSEYE (${lzDist}M)`);
+      score += 2;
+    } else if (lzDist <= 180) {
+      notes.push(`ON LZ (${lzDist}M)`);
+      score += 1;
+    }
+  }
+
+  let grade = 'FIRM TOUCHDOWN';
+  if (score >= 6) grade = 'BULLSEYE GREASER!';
+  else if (score >= 5) grade = 'GREASER LANDING!';
+  else if (score >= 3) grade = 'SOFT FLARE LANDING';
+  else if (score >= 2) grade = 'SOLID LANDING';
+
+  return { grade, detail: notes.join(' · ') };
 }
 
 export function getWingSpecs(racer) {
@@ -193,6 +242,26 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         gustIntensity;
       racer.roll = Math.max(-wing.maxBank * 1.08, Math.min(wing.maxBank * 1.08, racer.roll + turb * dt * 2.2));
     }
+
+    // Real-world Thermal Wing-Tip Bump: brushing a thermal lifts the wingtip closer to the core
+    // (rolling you gently AWAY from the core, signaling to bank TOWARD the lifted wing!)
+    const rx = Math.cos(racer.yaw);
+    const rz = -Math.sin(racer.yaw);
+    for (const th of level.thermals) {
+      if (!th.visible || racer.y < th.bottomY || racer.y > th.topY) continue;
+      const dx = th.x - racer.x;
+      const dz = th.z - racer.z;
+      const dist = Math.hypot(dx, dz);
+      const outerReach = th.radius + 26;
+      if (dist > 8 && dist < outerReach) {
+        const sideDot = (dx * rx + dz * rz) / dist; // +1 = thermal to right -> lifts right wing -> rolls left (-)
+        const edgeBell = Math.sin((dist / outerReach) * Math.PI);
+        const bumpRate = -sideDot * edgeBell * 0.52;
+        racer.roll = Math.max(-wing.maxBank, Math.min(wing.maxBank, racer.roll + bumpRate * dt));
+        break;
+      }
+    }
+
     if (steerInput === 0 && Math.abs(racer.roll) < 0.005) racer.roll = 0;
 
     if (racer.stallTimer > 0) {
@@ -531,12 +600,13 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
           (sampleTerrainHeight(racer.x, racer.z + eps, level) - sampleTerrainHeight(racer.x, racer.z - eps, level)) / (2 * eps)
         );
         if (slope < 0.24 && racer.stallTimer <= 0 && racer.vy > -12) {
+          racer.landingReport = evaluateLanding(racer, level, wind);
           racer.y = terrainY + 3.0;
           racer.vx = racer.vy = racer.vz = 0;
           racer.roll = 0;
           racer.pitch = 0;
           racer.state = 'landed';
-          racer.endReason = racer.finished ? 'SAFE LZ LANDING!' : 'SAFE LANDING';
+          racer.endReason = racer.landingReport.grade;
           return 'landed';
         }
       }
@@ -551,16 +621,18 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       const onFlatFloor = terrainY < 6.5 && racer.stallTimer <= 0 && racer.vy > -12;
 
       if (onFlatCliffTop) {
+        racer.landingReport = evaluateLanding(racer, level, wind);
         racer.y = terrainY + 3.0;
         racer.vx = racer.vy = racer.vz = 0;
         racer.roll = 0;
         racer.pitch = 0;
         racer.state = 'landed';
-        racer.endReason = 'LANDED ON LAUNCH CLIFF!';
+        racer.endReason = `CLIFF TOP · ${racer.landingReport.grade}`;
         return 'landed';
       }
 
       if (onFlatFloor) {
+        racer.landingReport = evaluateLanding(racer, level, wind);
         racer.y = terrainY + 3.0;
         racer.vx = racer.vy = racer.vz = 0;
         racer.roll = 0;
@@ -568,10 +640,8 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         racer.state = 'landed';
         racer.endReason =
           level.oneWay && racer.finished
-            ? 'LANDED IN THE GOAL FIELD!'
-            : racer.finished
-              ? 'SAFE LANDING!'
-              : 'SANK OUT - SAFE LANDING';
+            ? `GOAL FIELD · ${racer.landingReport.grade}`
+            : racer.landingReport.grade;
         return 'landed';
       }
 

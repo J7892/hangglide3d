@@ -1,6 +1,6 @@
 // Translucent First-Person Cockpit HUD (Canvas 2D Overlay)
 
-import { getPolarSink, getWindAt, sampleTerrainHeight } from './world.js';
+import { MAX_FLIGHT_Y, getPolarSink, getWindAt, sampleTerrainHeight } from './world.js';
 import { getAirspeed, getWingSpecs } from './physics.js';
 import { worldToLatLon } from './realsite.js';
 
@@ -81,6 +81,18 @@ export class FlightHud {
     }
 
     if (state === 'title') return;
+
+    // Cloudbase mist veil when skimming the top cloud ceiling
+    const maxY = level.maxFlightY ?? MAX_FLIGHT_Y;
+    const mistBand = level.realSite ? 65 : 24;
+    const cloudProx = Math.max(0, Math.min(1, (racer.y - (maxY - mistBand)) / mistBand));
+    if (cloudProx > 0.02 && racer.state === 'flying') {
+      const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, H * 0.12, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+      grad.addColorStop(0, `rgba(232, 242, 252, ${(cloudProx * 0.28).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(240, 247, 255, ${(cloudProx * 0.68).toFixed(3)})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     const flying = racer.state === 'flying';
     const unitLabel = speedUnits === 'kmh' ? 'KM/H' : 'MPH';
@@ -488,6 +500,13 @@ export class FlightHud {
       ctx.fillStyle = '#bfce72';
       ctx.fillText('LOW AIRSPEED — BUFFET', W * 0.5, alertY + 10);
       alertY += 20;
+    }
+
+    if (cloudProx > 0.55 && flying) {
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.fillStyle = '#e8f4ff';
+      ctx.fillText('CLOUDBASE', W * 0.5, alertY + 10);
+      alertY += 18;
     }
 
     if (!varioMode && flying && racer.activeThermal) {

@@ -511,8 +511,10 @@ function renderOverlay() {
   } else if (state === 'flight_summary') {
     overlayTitle.textContent = summaryTitle;
     addStat(summaryReason, summaryTone);
+    const lr = getLocalRacer();
+    if (lr.landingReport?.detail) addStat(lr.landingReport.detail, 'good');
     addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'accent');
-    addStat(`MAX OUTBOUND: ${Math.round(getLocalRacer().maxReachDist)} M`, 'good');
+    addStat(`MAX OUTBOUND: ${Math.round(lr.maxReachDist)} M`, 'good');
     const isGuest = gameMode === 'net_2p' && netManager.role === 'guest';
     if (isGuest) {
       addStat('WAITING FOR HOST...', 'accent');
@@ -542,6 +544,7 @@ function renderOverlay() {
       overlayTitle.textContent = level.singleCourse ? `${level.name} COMPLETE!` : `COURSE ${level.id} CLEAR!`;
       addStat(`ELAPSED TIME: ${formatTime(glider.finishTime ?? elapsedTime)}`, 'good');
       addStat(summaryReason || 'SAFE LANDING!');
+      if (glider.landingReport?.detail) addStat(glider.landingReport.detail, 'good');
       if (level.singleCourse) {
         addCta('FLY AGAIN (SPACE)', startNewGame);
       } else {

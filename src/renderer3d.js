@@ -94,6 +94,49 @@ export class Renderer3D {
     this.impactPuffMeshes = [];
     this.splashRings = [];
 
+    // Soft glider ground shadow for judging height on final approach & landing flare
+    const shadowGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, -3.4),
+      new THREE.Vector3(-5.4, 0, 1.8),
+      new THREE.Vector3(0, 0, 0.7),
+      new THREE.Vector3(0, 0, -3.4),
+      new THREE.Vector3(0, 0, 0.7),
+      new THREE.Vector3(5.4, 0, 1.8),
+    ]);
+    this.gliderShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0b0d14,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.gliderShadow = new THREE.Mesh(shadowGeo, this.gliderShadowMat);
+    this.scene.add(this.gliderShadow);
+
+    // Sparse, faint 3D air-mote wind streaks around the glider for high-speed sensation
+    this.streakCount = 34;
+    this.streakBox = 56;
+    this.streakAnchors = [];
+    const streakPositions = new Float32Array(this.streakCount * 6);
+    for (let i = 0; i < this.streakCount; i++) {
+      this.streakAnchors.push({
+        ox: (Math.random() - 0.5) * this.streakBox,
+        oy: (Math.random() - 0.5) * 32,
+        oz: (Math.random() - 0.5) * this.streakBox,
+      });
+    }
+    const streakGeo = new THREE.BufferGeometry();
+    streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+    this.windStreakMat = new THREE.LineBasicMaterial({
+      color: 0xf0f8ff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.windStreaks = new THREE.LineSegments(streakGeo, this.windStreakMat);
+    this.windStreaks.frustumCulled = false;
+    this.scene.add(this.windStreaks);
+
     this.resize();
   }
 
@@ -1191,6 +1234,64 @@ export class Renderer3D {
 
     // 10. Sync remote/AI opponent glider if active
     this.syncRemoteWing(remoteRacer, Boolean(showRemote && state !== 'title'));
+
+    // 10b. Update glider ground shadow (fades in smoothly below 140u AGL for landing approach)
+    if (state !== 'title' && localRacer.state !== 'crashed' && !localRacer.splashed) {
+      const groundY = sampleTerrainHeight(localRacer.x, localRacer.z, level);
+      const agl = Math.max(0, localRacer.y - groundY);
+      if (agl < 140) {
+        const prox = 1 - agl / 140;
+        this.gliderShadow.visible = true;
+        this.gliderShadow.position.set(localRacer.x, groundY + 0.4, localRacer.z);
+        this.gliderShadow.rotation.y = localRacer.yaw;
+        const spread = 1.0 + (1 - prox) * 0.75;
+        this.gliderShadow.scale.set(spread, 1, spread);
+        this.gliderShadowMat.opacity = prox * prox * 0.48;
+      } else {
+        this.gliderShadow.visible = false;
+      }
+    } else {
+      this.gliderShadow.visible = false;
+    }
+
+    // 10c. Update high-speed air-mote wind streaks around the glider
+    const flyingNow = state === 'playing' && localRacer.state === 'flying';
+    const spdMag = flyingNow ? Math.hypot(localRacer.vx, localRacer.vy, localRacer.vz) : 0;
+    const speedFactor = Math.max(0, Math.min(1, (spdMag - 16) / 30));
+    if (flyingNow && speedFactor > 0.04) {
+      this.windStreaks.visible = true;
+      this.windStreakMat.opacity = 0.06 + speedFactor * 0.24;
+      const posAttr = this.windStreaks.geometry.attributes.position;
+      const half = this.streakBox * 0.5;
+      const halfY = 16;
+      const streakLen = 1.4 + speedFactor * 4.2;
+      const invSpd = 1 / Math.max(1, spdMag);
+      const dirX = localRacer.vx * invSpd;
+      const dirY = localRacer.vy * invSpd;
+      const dirZ = localRacer.vz * invSpd;
+
+      for (let i = 0; i < this.streakCount; i++) {
+        const a = this.streakAnchors[i];
+        a.ox -= localRacer.vx * dt * 0.95;
+        a.oy -= localRacer.vy * dt * 0.95;
+        a.oz -= localRacer.vz * dt * 0.95;
+        if (a.ox > half) a.ox -= this.streakBox;
+        else if (a.ox < -half) a.ox += this.streakBox;
+        if (a.oy > halfY) a.oy -= halfY * 2;
+        else if (a.oy < -halfY) a.oy += halfY * 2;
+        if (a.oz > half) a.oz -= this.streakBox;
+        else if (a.oz < -half) a.oz += this.streakBox;
+
+        const wx = localRacer.x + a.ox;
+        const wy = localRacer.y + a.oy;
+        const wz = localRacer.z + a.oz;
+        posAttr.setXYZ(i * 2, wx, wy, wz);
+        posAttr.setXYZ(i * 2 + 1, wx - dirX * streakLen, wy - dirY * streakLen, wz - dirZ * streakLen);
+      }
+      posAttr.needsUpdate = true;
+    } else {
+      this.windStreaks.visible = false;
+    }
 
     // Keep sky dome & sun centered on camera for arbitrarily long courses
     this.skyMesh.position.copy(this.camera.position);
