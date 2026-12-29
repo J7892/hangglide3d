@@ -84,7 +84,8 @@ export function createPilot3D(skillIdx = 1) {
 
 function lookAround(racer, level, varioMode) {
   const pilot = racer.ai;
-  const range = pilot.skill.visionRange;
+  const isReal = Boolean(level.realSite);
+  const range = isReal ? pilot.skill.visionRange * 4.5 : pilot.skill.visionRange;
   const spotted = new Set();
 
   for (const th of level.thermals) {
@@ -107,8 +108,8 @@ function lookAround(racer, level, varioMode) {
   // Unmarked lift in Vario Mode can only be felt once inside
   if (racer.activeThermal && !spotted.has(racer.activeThermal.id)) {
     pilot.felt = {
-      x: racer.activeThermal.x + (Math.random() - 0.5) * 14,
-      z: racer.activeThermal.z + (Math.random() - 0.5) * 14,
+      x: racer.activeThermal.x + (Math.random() - 0.5) * (isReal ? 45 : 14),
+      z: racer.activeThermal.z + (Math.random() - 0.5) * (isReal ? 45 : 14),
       radius: racer.activeThermal.radius,
       at: pilot.clock,
     };
@@ -126,12 +127,12 @@ function lookAround(racer, level, varioMode) {
     ? []
     : level.sinkZones.filter((s) => Math.hypot(s.x - racer.x, s.z - racer.z) < range);
 
-  return { thermals, storms, sinks, wind: getWindAt(level, racer.z) };
+  return { thermals, storms, sinks, wind: getWindAt(level, racer.z, racer.y) };
 }
 
-function getGlideSlope(wing, windZ, outbound) {
-  // Height lost per unit of along-course distance
-  const alongWind = outbound ? -windZ : windZ; // negative wz is tailwind outbound
+function getGlideSlope(wing, wind, dirX, dirZ) {
+  // Height lost per unit of along-course distance along unit vector (dirX, dirZ)
+  const alongWind = wind.wx * dirX + wind.wz * dirZ;
   const gs = Math.max(5, wing.trimSpeed + alongWind);
   return getPolarSink(wing, wing.trimSpeed) / gs;
 }
@@ -139,33 +140,78 @@ function getGlideSlope(wing, windZ, outbound) {
 function decide(racer, level, wing, varioMode) {
   const pilot = racer.ai;
   const { skill } = pilot;
+  const isReal = Boolean(level.realSite);
+  const maxFlightY = level.maxFlightY ?? MAX_FLIGHT_Y;
+  const stormFloor = isReal ? (level.cloudY || 820) * 0.65 : CLIFF_Y;
+  const altScale = maxFlightY / MAX_FLIGHT_Y;
   const seen = lookAround(racer, level, varioMode);
 
   pilot.wantDive = false;
   pilot.wantFlare = false;
   pilot.circleThermal = null;
 
-  // Finished: glide gently toward open valley floor to land
+  // Finished: glide gently toward official LZ (real sites) or open valley floor to land
   if (racer.finished) {
-    pilot.targetX = Math.max(-180, Math.min(180, racer.x));
-    pilot.targetZ = level.oneWay ? racer.z - 250 : Math.min(-180, racer.z - 120);
+    if (isReal && !level.oneWay) {
+      pilot.targetX = level.finishX;
+      pilot.targetZ = level.finishZ;
+    } else if (isReal) {
+      pilot.targetX = level.pylonX;
+      pilot.targetZ = level.pylonZ;
+    } else {
+      pilot.targetX = Math.max(-180, Math.min(180, racer.x));
+      pilot.targetZ = level.oneWay ? racer.z - 250 : Math.min(-180, racer.z - 120);
+    }
     return;
   }
 
-  pilot.error += ((Math.random() * 2 - 1) * skill.heightError - pilot.error) * 0.18;
+  const errAmp = isReal ? skill.heightError * Math.max(1, altScale * 0.45) : skill.heightError;
+  pilot.error += ((Math.random() * 2 - 1) * errAmp - pilot.error) * 0.18;
   const estY = racer.y + pilot.error;
+  const groundHere = sampleTerrainHeight(racer.x, racer.z, level);
+
+  // Active target waypoint: supports Out & Return, Out to Goal, FAI Triangle (tp2), and Free Flight
+  let goalX;
+  let goalZ;
+  if (level.freeFlight) {
+    // Cruise toward the distant turnpoint and back in Free Flight
+    const dPylon = Math.hypot(level.pylonX - racer.x, level.pylonZ - racer.z);
+    if (dPylon < (isReal ? 500 : 120)) pilot.freeFlip = !pilot.freeFlip;
+    goalX = pilot.freeFlip ? level.finishX : level.pylonX;
+    goalZ = pilot.freeFlip ? level.finishZ : level.pylonZ;
+  } else if (racer.leg === 'out') {
+    goalX = level.pylonX;
+    goalZ = level.pylonZ;
+  } else if (racer.leg === 'tp2') {
+    goalX = level.pylon2X;
+    goalZ = level.pylon2Z;
+  } else {
+    goalX = level.finishX;
+    goalZ = level.finishZ;
+  }
 
   const outbound = racer.leg === 'out';
-  const goalX = outbound ? level.pylonX : level.finishX;
-  const goalZ = outbound ? level.pylonZ : level.finishZ;
   const remaining = Math.hypot(goalX - racer.x, goalZ - racer.z);
-  const slope = getGlideSlope(wing, seen.wind.wz, outbound);
-  const finalLeg = level.oneWay || !outbound;
-  const canGlideHome = finalLeg && estY > remaining * slope * 1.18 + 26;
+  const dirX = (goalX - racer.x) / Math.max(1, remaining);
+  const dirZ = (goalZ - racer.z) / Math.max(1, remaining);
+  const slope = getGlideSlope(wing, seen.wind, dirX, dirZ);
+  const finalLeg = !level.freeFlight && (level.oneWay || racer.leg === 'back');
+  const goalGroundY = isReal ? sampleTerrainHeight(goalX, goalZ, level) : 0;
+  const canGlideHome = finalLeg && estY - goalGroundY > remaining * slope * 1.18 + (isReal ? 85 : 26);
 
-  // Check if approaching a lake and need extra height to cross safely
+  // Altitude targets adapted to either procedural scale or real-world site scale
+  const climbTarget = isReal
+    ? Math.min(maxFlightY - 60, Math.max(groundHere + 240, maxFlightY * (skill.climbTo / MAX_FLIGHT_Y)))
+    : skill.climbTo;
+  const baseReserve = isReal
+    ? Math.max(groundHere + 165, (level.launchY || 400) * (skill.reserve / 120))
+    : skill.reserve;
+  const startGap = isReal ? skill.startGap * Math.max(1.5, altScale * 0.5) : skill.startGap;
+  const terrainMargin = isReal ? skill.margin * 3.0 : skill.margin;
+
+  // Check if approaching a procedural lake and need extra height to cross safely
   let needLakeHeight = false;
-  let wantedAlt = skill.reserve;
+  let wantedAlt = baseReserve;
   const dNow = -racer.z;
   for (const lake of level.lakes || []) {
     const nearD = outbound ? lake.d0 : lake.d1;
@@ -180,7 +226,7 @@ function decide(racer, level, wing, varioMode) {
   }
 
   // 1. Storm escape: if charging under a storm cloud, dive away immediately
-  if (racer.staticCharge > 0.12 && racer.y >= CLIFF_Y) {
+  if (racer.staticCharge > 0.12 && racer.y >= stormFloor) {
     const nearestStorm = seen.storms.sort(
       (a, b) => Math.hypot(a.x - racer.x, a.z - racer.z) - Math.hypot(b.x - racer.x, b.z - racer.z)
     )[0];
@@ -188,8 +234,9 @@ function decide(racer, level, wing, varioMode) {
       const dx = racer.x - nearestStorm.x;
       const dz = racer.z - nearestStorm.z;
       const len = Math.hypot(dx, dz) || 1;
-      pilot.targetX = racer.x + (dx / len) * 260;
-      pilot.targetZ = racer.z + (dz / len) * 260;
+      const escapeDist = isReal ? 700 : 260;
+      pilot.targetX = racer.x + (dx / len) * escapeDist;
+      pilot.targetZ = racer.z + (dz / len) * escapeDist;
       pilot.wantDive = true;
       pilot.climbing = false;
       return;
@@ -198,19 +245,24 @@ function decide(racer, level, wing, varioMode) {
 
   // 2. Active or nearby thermal climbing
   const nearThermal = seen.thermals
-    .filter((t) => Math.hypot(t.x - racer.x, t.z - racer.z) < t.radius + 30)
+    .filter((t) => Math.hypot(t.x - racer.x, t.z - racer.z) < t.radius + (isReal ? 90 : 30))
     .sort((a, b) => Math.hypot(a.x - racer.x, a.z - racer.z) - Math.hypot(b.x - racer.x, b.z - racer.z))[0];
 
   if (nearThermal) {
-    const stormy = seen.storms.some((c) => Math.hypot(c.x - nearThermal.x, c.z - nearThermal.z) < 75);
-    const topAlt = stormy ? Math.min(CLIFF_Y - 12, skill.climbTo) : Math.min(MAX_FLIGHT_Y - 10, skill.climbTo);
-    const desiredTop = needLakeHeight ? Math.max(topAlt, Math.min(MAX_FLIGHT_Y - 8, wantedAlt + 18)) : topAlt;
+    const stormCheckR = isReal ? 260 : 75;
+    const stormy = seen.storms.some((c) => Math.hypot(c.x - nearThermal.x, c.z - nearThermal.z) < stormCheckR);
+    const topAlt = stormy
+      ? Math.min(stormFloor - (isReal ? 60 : 12), climbTarget)
+      : Math.min(maxFlightY - (isReal ? 45 : 10), climbTarget);
+    const desiredTop = needLakeHeight
+      ? Math.max(topAlt, Math.min(maxFlightY - 8, wantedAlt + 18))
+      : topAlt;
 
     if (pilot.climbing) {
       pilot.climbing = estY < desiredTop && (!canGlideHome || needLakeHeight);
     } else {
       pilot.climbing =
-        (estY < desiredTop - skill.startGap || needLakeHeight) && (!canGlideHome || needLakeHeight);
+        (estY < desiredTop - startGap || needLakeHeight) && (!canGlideHome || needLakeHeight);
     }
 
     if (pilot.climbing) {
@@ -231,9 +283,9 @@ function decide(racer, level, wing, varioMode) {
       .sort((a, b) => {
         const da = Math.hypot(a.x - racer.x, a.z - racer.z);
         const db = Math.hypot(b.x - racer.x, b.z - racer.z);
-        // Prefer thermals somewhat in the direction of the goal
-        const progA = outbound ? (racer.z - a.z) * 0.25 : (a.z - racer.z) * 0.25;
-        const progB = outbound ? (racer.z - b.z) * 0.25 : (b.z - racer.z) * 0.25;
+        // Prefer thermals somewhat in the direction of the active goal vector
+        const progA = ((a.x - racer.x) * dirX + (a.z - racer.z) * dirZ) * 0.25;
+        const progB = ((b.x - racer.x) * dirX + (b.z - racer.z) * dirZ) * 0.25;
         return da - progA - (db - progB);
       })[0];
 
@@ -259,25 +311,30 @@ function decide(racer, level, wing, varioMode) {
   let tx = goalX;
   let tz = goalZ;
 
-  // Look 120u ahead along current course to dodge mountain peaks if too low
-  const dirX = (tx - racer.x) / Math.max(1, remaining);
-  const dirZ = (tz - racer.z) / Math.max(1, remaining);
-  const probeX = racer.x + dirX * 130;
-  const probeZ = racer.z + dirZ * 130;
+  // Look ahead along current course to dodge rising mountain ridges if too low
+  const probeDist = isReal ? 260 : 130;
+  const probeX = racer.x + dirX * probeDist;
+  const probeZ = racer.z + dirZ * probeDist;
   const groundAhead = sampleTerrainHeight(probeX, probeZ, level);
-  if (racer.y - groundAhead < skill.margin + 14) {
-    // Dodge toward valley center (x = 0) or open side
-    const dodgeSign = racer.x > 0 ? -1 : 1;
-    tx = racer.x + dodgeSign * 160;
-    tz = racer.z + dirZ * 140;
+  if (racer.y - groundAhead < terrainMargin + (isReal ? 45 : 14)) {
+    // Compare terrain to the left vs right of course and steer toward the lower valley side
+    const sideX = -dirZ;
+    const sideZ = dirX;
+    const sideProbe = isReal ? 300 : 150;
+    const leftH = sampleTerrainHeight(probeX + sideX * sideProbe, probeZ + sideZ * sideProbe, level);
+    const rightH = sampleTerrainHeight(probeX - sideX * sideProbe, probeZ - sideZ * sideProbe, level);
+    const dodgeSign = leftH <= rightH ? 1 : -1;
+    tx = probeX + sideX * sideProbe * dodgeSign;
+    tz = probeZ + sideZ * sideProbe * dodgeSign;
   }
 
-  // Opportunistic thermal detour if slightly off-track and below climbTo
-  if (!canGlideHome && estY < skill.climbTo - 18) {
+  // Opportunistic thermal detour if slightly off-track and below climbTarget
+  const detourDist = isReal ? 950 : 240;
+  if (!canGlideHome && estY < climbTarget - startGap * 0.6) {
     const alongTh = seen.thermals.find((t) => {
       const dist = Math.hypot(t.x - racer.x, t.z - racer.z);
-      const forward = outbound ? t.z < racer.z - 20 : t.z > racer.z + 20;
-      return forward && dist < 240;
+      const forward = (t.x - racer.x) * dirX + (t.z - racer.z) * dirZ;
+      return forward > (isReal ? 60 : 20) && dist < detourDist;
     });
     if (alongTh) {
       tx = alongTh.x;
@@ -290,9 +347,9 @@ function decide(racer, level, wing, varioMode) {
 
   // 5. Speed-to-fly: dive through sink or when comfortably high / final glide
   const inSink = Boolean(racer.activeSink);
-  const spareHeight = estY > wantedAlt + 28 && !needLakeHeight;
+  const spareHeight = estY > wantedAlt + (isReal ? 140 : 28) && !needLakeHeight;
   if ((inSink && skill.id !== 'club') || canGlideHome || spareHeight) {
-    if (racer.y - groundAhead > skill.margin + 28) {
+    if (racer.y - groundAhead > terrainMargin + (isReal ? 85 : 28)) {
       pilot.wantDive = true;
     }
   }
@@ -347,13 +404,20 @@ export function updatePilot3D(racer, level, wing, varioMode, dt) {
   }
 
   // Emergency terrain pull-away if very close to rising ground directly ahead
+  const isReal = Boolean(level.realSite);
   const fx = -Math.sin(racer.yaw);
   const fz = -Math.cos(racer.yaw);
-  const aheadGround = sampleTerrainHeight(racer.x + fx * 38, racer.z + fz * 38, level);
-  if (racer.y - aheadGround < 14 && aheadGround > 10) {
+  const rx = Math.cos(racer.yaw);
+  const rz = -Math.sin(racer.yaw);
+  const lookDist = isReal ? 95 : 38;
+  const aheadGround = sampleTerrainHeight(racer.x + fx * lookDist, racer.z + fz * lookDist, level);
+  const minClear = isReal ? 36 : 14;
+  if (racer.y - aheadGround < minClear && aheadGround > (isReal ? 20 : 10)) {
     keys.down = false;
-    keys.left = racer.x > 0;
-    keys.right = racer.x <= 0;
+    const leftGround = sampleTerrainHeight(racer.x - rx * lookDist, racer.z - rz * lookDist, level);
+    const rightGround = sampleTerrainHeight(racer.x + rx * lookDist, racer.z + rz * lookDist, level);
+    keys.left = leftGround <= rightGround;
+    keys.right = rightGround < leftGround;
   }
 
   return keys;

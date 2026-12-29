@@ -735,29 +735,46 @@ export class FlightHud {
     const mx = W - size - 14;
     const my = H - size - 26;
 
-    // Determine map world bounds (1:1 aspect ratio framing launch, pylons, and glider)
+    // Determine map world bounds (1:1 aspect ratio centered cleanly on active waypoints, track & glider)
     const lx = level.realSite ? level.launchX : 0;
     const lz = level.realSite ? level.launchZ : 0;
-    let minX = Math.min(lx, racer.x, level.pylonX, level.finishX);
-    let maxX = Math.max(lx, racer.x, level.pylonX, level.finishX);
-    let minZ = Math.min(lz, racer.z, level.pylonZ, level.finishZ);
-    let maxZ = Math.max(lz, racer.z, level.pylonZ, level.finishZ);
-    if (level.triangle && typeof level.pylon2X === 'number') {
-      minX = Math.min(minX, level.pylon2X);
-      maxX = Math.max(maxX, level.pylon2X);
-      minZ = Math.min(minZ, level.pylon2Z);
-      maxZ = Math.max(maxZ, level.pylon2Z);
+    let minX = Math.min(lx, racer.x);
+    let maxX = Math.max(lx, racer.x);
+    let minZ = Math.min(lz, racer.z);
+    let maxZ = Math.max(lz, racer.z);
+    if (!level.freeFlight) {
+      minX = Math.min(minX, level.pylonX, level.finishX);
+      maxX = Math.max(maxX, level.pylonX, level.finishX);
+      minZ = Math.min(minZ, level.pylonZ, level.finishZ);
+      maxZ = Math.max(maxZ, level.pylonZ, level.finishZ);
+      if (level.triangle && typeof level.pylon2X === 'number') {
+        minX = Math.min(minX, level.pylon2X);
+        maxX = Math.max(maxX, level.pylon2X);
+        minZ = Math.min(minZ, level.pylon2Z);
+        maxZ = Math.max(maxZ, level.pylon2Z);
+      }
+    } else if (level.realSite) {
+      minX = Math.min(minX, level.finishX);
+      maxX = Math.max(maxX, level.finishX);
+      minZ = Math.min(minZ, level.finishZ);
+      maxZ = Math.max(maxZ, level.finishZ);
+    }
+    if (showRemote && remoteRacer && remoteRacer.state !== 'crashed') {
+      minX = Math.min(minX, remoteRacer.x);
+      maxX = Math.max(maxX, remoteRacer.x);
+      minZ = Math.min(minZ, remoteRacer.z);
+      maxZ = Math.max(maxZ, remoteRacer.z);
+    }
+    const trackPts = racer.track || [];
+    for (let i = 0; i < trackPts.length; i += 4) {
+      minX = Math.min(minX, trackPts[i].x);
+      maxX = Math.max(maxX, trackPts[i].x);
+      minZ = Math.min(minZ, trackPts[i].z);
+      maxZ = Math.max(maxZ, trackPts[i].z);
     }
 
-    if (level.realSite) {
-      const half = level.realSite.worldSpan * 0.42;
-      minX = Math.min(minX, -half * 0.5);
-      maxX = Math.max(maxX, half * 0.85);
-      minZ = Math.min(minZ, -half * 0.5);
-      maxZ = Math.max(maxZ, half * 0.85);
-    }
-
-    const span = Math.max(600, maxX - minX, maxZ - minZ) * 1.18;
+    const minSpan = level.realSite ? 4500 : 600;
+    const span = Math.max(minSpan, maxX - minX, maxZ - minZ) * 1.24;
     const midX = (minX + maxX) * 0.5;
     const midZ = (minZ + maxZ) * 0.5;
     const toMapX = (wx) => mx + size * 0.5 + ((wx - midX) / span) * (size - 16);

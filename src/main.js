@@ -662,7 +662,7 @@ function renderOverlay() {
     const lr = getLocalRacer();
     if (lr.landingReport?.detail) addStat(lr.landingReport.detail, 'good');
     addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'accent');
-    addStat(`MAX OUTBOUND: ${Math.round(lr.maxReachDist)} M`, 'good');
+    addStat(`MAX OUTBOUND: ${formatDistance(lr.maxReachDist)}`, 'good');
     const isGuest = gameMode === 'net_2p' && netManager.role === 'guest';
     if (isGuest) {
       addStat('WAITING FOR HOST...', 'accent');
@@ -713,6 +713,17 @@ function renderOverlay() {
     addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'warn');
     addCta('TRY AGAIN (SPACE)', startNewGame);
   }
+}
+
+function formatDistance(dist) {
+  const m = Math.max(0, dist);
+  if (speedUnits === 'mph') {
+    const miles = m / 1609.34;
+    if (miles >= 0.5) return `${miles.toFixed(2)} MI`;
+    return `${Math.round(m * 3.28084)} FT`;
+  }
+  if (m >= 1000) return `${(m / 1000).toFixed(2)} KM`;
+  return `${Math.round(m)} M`;
 }
 
 function addStat(text, cls = '') {
@@ -810,6 +821,10 @@ async function startNewGame() {
     netManager.send({
       t: 'init',
       lvl: levelIndex,
+      courseIdx: selectedCourseIdx,
+      routeId: getRoute().id,
+      windIdx: selectedWindIdx,
+      timeIdx: selectedTimeIdx,
       vario: varioMode,
       diffIdx: selectedDiffIdx,
       endless: endlessMode,
@@ -830,7 +845,10 @@ async function startNewGame() {
   glCanvas.focus();
 }
 
-function startNextLevel() {
+let loadingNextLevel = false;
+
+async function startNextLevel() {
+  if (loadingNextLevel) return;
   levelIndex += 1;
   if (!endlessMode && levelIndex >= LEVELS.length) {
     state = 'victory';
@@ -843,28 +861,37 @@ function startNextLevel() {
     return;
   }
 
-  loadLevelAndRebuild();
-  state = 'playing';
-  renderOverlay();
+  loadingNextLevel = true;
+  try {
+    await loadLevelAndRebuild();
+    state = 'playing';
+    renderOverlay();
 
-  if (gameMode === 'net_2p' && netManager.role === 'host') {
-    netManager.send({
-      t: 'init',
-      lvl: levelIndex,
-      vario: varioMode,
-      diffIdx: selectedDiffIdx,
-      endless: endlessMode,
-      levelData: {
-        windX: level.windX,
-        windZ: level.windZ,
-        windSeed: level.windSeed,
-        mountains: level.mountains,
-        clouds: level.clouds,
-        sinkZones: level.sinkZones,
-        dustDevils: level.dustDevils,
-        thermals: level.thermals,
-      },
-    });
+    if (gameMode === 'net_2p' && netManager.role === 'host') {
+      netManager.send({
+        t: 'init',
+        lvl: levelIndex,
+        courseIdx: selectedCourseIdx,
+        routeId: getRoute().id,
+        windIdx: selectedWindIdx,
+        timeIdx: selectedTimeIdx,
+        vario: varioMode,
+        diffIdx: selectedDiffIdx,
+        endless: endlessMode,
+        levelData: {
+          windX: level.windX,
+          windZ: level.windZ,
+          windSeed: level.windSeed,
+          mountains: level.mountains,
+          clouds: level.clouds,
+          sinkZones: level.sinkZones,
+          dustDevils: level.dustDevils,
+          thermals: level.thermals,
+        },
+      });
+    }
+  } finally {
+    loadingNextLevel = false;
   }
 }
 
@@ -1033,7 +1060,8 @@ function playSpatialWhoosh(tx, tz) {
   const dx = tx - lr.x;
   const dz = tz - lr.z;
   const dist = Math.hypot(dx, dz);
-  const distRatio = Math.max(0, 1 - dist / 460);
+  const maxDist = level.realSite ? 1800 : 460;
+  const distRatio = Math.max(0, 1 - dist / maxDist);
   if (distRatio <= 0.05) return;
 
   // Project thermal direction onto pilot's local right vector for 3D stereo pan
@@ -1087,7 +1115,8 @@ function updateThermalsAndHazards(dt) {
     }
 
     if (spawnX != null) {
-      level.thermals.push(createThermalAt(spawnX, spawnZ, level, strength, radius, false));
+      const scaledStr = strength * (level.thermalMult ?? 1.0);
+      level.thermals.push(createThermalAt(spawnX, spawnZ, level, scaledStr, radius, false));
       playSpatialWhoosh(spawnX, spawnZ);
       if (gameMode === 'net_2p' && netManager.role === 'host') {
         netManager.send({ t: 'whoosh', x: spawnX, z: spawnZ });
@@ -1154,7 +1183,7 @@ function resolvePilotRace(skipWaiting = false) {
     if (p1Dist > aiDist) matchWinnerText = 'YOU WIN BY DISTANCE!';
     else if (aiDist > p1Dist) matchWinnerText = `${getPilotSkill().label} COMPUTER WINS!`;
     else matchWinnerText = 'TIE DISTANCE!';
-    summaryReason = `YOU: ${p1Dist}M · COMPUTER: ${aiDist}M`;
+    summaryReason = `YOU: ${formatDistance(p1Dist)} · COMPUTER: ${formatDistance(aiDist)}`;
     state = 'level_clear';
     stateTimer = 0;
     renderOverlay();
@@ -1430,9 +1459,10 @@ function updatePlaying(dt) {
   if (gameMode === 'net_2p') {
     // Extrapolate remote racer smoothly between packets
     if (rr.state === 'flying' || rr.state === 'falling') {
-      rr.x += rr.vx * dt;
-      rr.y += rr.vy * dt;
-      rr.z += rr.vz * dt;
+      const moveScale = level.realSite?.meta?.speedScale || 1;
+      rr.x += rr.vx * moveScale * dt;
+      rr.y += rr.vy * moveScale * dt;
+      rr.z += rr.vz * moveScale * dt;
     }
 
     netSyncTimer -= dt;
@@ -1508,34 +1538,81 @@ function applyNetRacer(target, data) {
   target.finished = Boolean(data.fin);
 }
 
-netManager.onMessage = (msg) => {
+netManager.onMessage = async (msg) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.t === 'init') {
     sidAudio.stopTitleMusic();
     if (typeof msg.vario === 'boolean') varioMode = msg.vario;
     if (typeof msg.diffIdx === 'number') selectedDiffIdx = msg.diffIdx;
     if (typeof msg.endless === 'boolean') endlessMode = msg.endless;
+    if (typeof msg.courseIdx === 'number') selectedCourseIdx = msg.courseIdx % COURSES.length;
+    if (typeof msg.windIdx === 'number') selectedWindIdx = msg.windIdx % WIND_LEVELS.length;
+    if (typeof msg.timeIdx === 'number') selectedTimeIdx = msg.timeIdx % TIME_OF_DAY.length;
+    const course = getCourse();
+    const availRoutes = getAvailableRoutes();
+    if (typeof msg.routeId === 'string') {
+      const rIdx = availRoutes.findIndex((r) => r.id === msg.routeId);
+      if (rIdx >= 0) selectedRouteIdx = rIdx;
+    }
+    let realSiteData = null;
+    if (course.realSiteId) {
+      showBanner(`LOADING ${course.label}...`, 3.0);
+      realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
+    }
     levelIndex = msg.lvl || 0;
     elapsedTime = 0;
-    level = buildLevel(levelIndex, getDifficulty());
+    level = buildLevel(
+      levelIndex,
+      getDifficulty(),
+      course,
+      realSiteData,
+      msg.routeId || getRoute().id,
+      getWindLevel(),
+      getTimeOfDay()
+    );
     if (msg.levelData) Object.assign(level, msg.levelData);
     renderer3d.buildWorld(level);
     resetRacers();
     state = 'playing';
     renderOverlay();
   } else if (msg.t === 'launch') {
+    const isReal = Boolean(level.realSite);
+    const cliffY = isReal ? level.launchY : level.cliffY ?? CLIFF_Y;
+    const lyaw = isReal ? level.launchYaw : 0;
+    const fx = -Math.sin(lyaw);
+    const fz = -Math.cos(lyaw);
+    const rx = Math.cos(lyaw) * 10;
+    const rz = -Math.sin(lyaw) * 10;
+
     const wSpec = getWingSpecs(racer2);
-    const wind = getWindAt(level, CLIFF_Z);
+    const wind = getWindAt(level, isReal ? level.launchZ : CLIFF_Z);
+    const baseX = (isReal ? level.launchX : 0) + fx * 6;
+    const baseZ = (isReal ? level.launchZ : CLIFF_Z) + fz * 6;
+
     glider.state = 'flying';
+    glider.yaw = lyaw;
+    glider.x = baseX;
+    glider.z = baseZ;
+    glider.y = cliffY + 5;
+
     racer2.state = 'flying';
     racer2.wing = wingType;
-    racer2.z = CLIFF_Z - 4;
-    racer2.y = CLIFF_Y + 5;
-    racer2.vx = wind.wx;
-    racer2.vz = -(wSpec.trimSpeed - 1) + wind.wz;
+    racer2.yaw = lyaw;
+    racer2.x = baseX + rx;
+    racer2.z = baseZ + rz;
+    racer2.y = cliffY + 5;
+    racer2.vx = fx * (wSpec.trimSpeed - 1) + wind.wx;
+    racer2.vz = fz * (wSpec.trimSpeed - 1) + wind.wz;
     racer2.vy = 2.0;
     sidAudio.playTurn();
-    showBanner('RACE TO THE TURN PYLON!', 2.4);
+    const objective = level.freeFlight
+      ? 'FREE FLIGHT — EXPLORE THE SKY!'
+      : level.triangle
+        ? 'FAI TRIANGLE: FLY TO TP1!'
+        : level.oneWay
+          ? 'RACE TO GOAL!'
+          : 'RACE TO THE TURN PYLON!';
+    showBanner(objective, 2.4);
   } else if (msg.t === 'whoosh') {
     playSpatialWhoosh(msg.x, msg.z);
   } else if (msg.t === 'state' && netManager.role === 'guest') {
@@ -1751,7 +1828,13 @@ if (touchAction) {
     else if (state === 'flight_summary') continueAfterSummary();
     else if (state === 'turn_handoff') beginPlayer2Turn();
     else if (state === 'paused') togglePause();
-    else if (state === 'game_over' || state === 'victory') startNewGame();
+    else if (
+      state === 'game_over' ||
+      state === 'victory' ||
+      (state === 'level_clear' && (gameMode === '2p_turn' || level.singleCourse))
+    ) {
+      startNewGame();
+    }
   });
 }
 

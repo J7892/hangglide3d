@@ -984,6 +984,8 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
   const usableMaxZ = -130;
   const usableSpan = usableMaxZ - usableMinZ;
   const tier = level.tier ?? levelIndex;
+  const tMult = level.thermalMult ?? 1.0;
+  const sMult = level.sinkMult ?? 1.0;
 
   // Sink zones (never over water)
   level.sinkZones = [];
@@ -1000,7 +1002,7 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
       radius: 38 + Math.floor(Math.random() * 10),
       bottomY: sampleTerrainHeight(sx, sz, level),
       topY: MAX_FLIGHT_Y - 10,
-      strength: 8.2 * diff.sinkMultiplier,
+      strength: 8.2 * diff.sinkMultiplier * sMult,
       phase: Math.random() * Math.PI * 2,
     });
   }
@@ -1033,13 +1035,13 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
   for (const lake of level.lakes || []) {
     if (lake.thermalZ != null) {
       const lx = Math.round((Math.random() - 0.5) * 160);
-      const th = createThermalAt(lx, lake.thermalZ, level, 13.0, 86, true);
+      const th = createThermalAt(lx, lake.thermalZ, level, 13.0 * tMult, 86, true);
       th.life = 999; // Dependable shore thermal
       level.thermals.push(th);
     }
     if (lake.farThermalZ != null) {
       const lx = Math.round((Math.random() - 0.5) * 160);
-      const th = createThermalAt(lx, lake.farThermalZ, level, 13.0, 86, true);
+      const th = createThermalAt(lx, lake.farThermalZ, level, 13.0 * tMult, 86, true);
       th.life = 999;
       level.thermals.push(th);
     }
@@ -1064,7 +1066,7 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     const c = eligibleClouds[i];
     const radius = c.isStorm ? 92 : c.inStreet ? 84 : 78;
     if (!clearOfSinkZone(c.x, c.z, radius, level)) continue;
-    const str = c.isStorm ? 16.5 : c.inStreet ? 13.0 : 11.5;
+    const str = (c.isStorm ? 16.5 : c.inStreet ? 13.0 : 11.5) * tMult;
     level.thermals.push(createThermalAt(c.x, c.z, level, str, radius, true));
   }
 
@@ -1074,6 +1076,6 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     const rz = usableMinZ + Math.random() * usableSpan;
     const rx = (Math.random() - 0.5) * 380;
     if (!clearOfSinkZone(rx, rz, 76, level)) continue;
-    level.thermals.push(createThermalAt(rx, rz, level, 11.0, 76, true));
+    level.thermals.push(createThermalAt(rx, rz, level, 11.0 * tMult, 76, true));
   }
 }

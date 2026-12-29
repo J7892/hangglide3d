@@ -715,18 +715,29 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     racer.tumbleRoll += 7.2 * dt;
 
     const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
-    const overLake = isOverWater(level, racer.z, 0) && terrainY < 1.5;
-    const surfaceY = overLake ? 1.6 : terrainY;
+    const overProcLake = isOverWater(level, racer.z, 0) && terrainY < 1.5;
+    const overRealWater = Boolean(level.realSite) && isPointOverWater(level, racer.x, racer.z, 0);
+    const overWater = overProcLake || overRealWater;
+    const waterSurfaceY = overRealWater
+      ? typeof level.realSite.meta?.waterY === 'number'
+        ? level.realSite.meta.waterY
+        : 1.2
+      : 1.6;
+    const surfaceY = overWater ? waterSurfaceY : terrainY;
     if (racer.y - 2.5 <= surfaceY) {
-      racer.y = surfaceY + (overLake ? 0 : 1.5);
+      racer.y = surfaceY + (overWater ? 0 : 1.5);
       racer.vx = racer.vy = racer.vz = 0;
       racer.state = 'crashing';
-      racer.splashed = overLake;
+      racer.splashed = overWater;
       racer.crashDuration = 0.75;
       racer.crashTimer = 0.75;
       racer.crashProgress = 0;
-      racer.endReason = overLake ? 'SPLASHED INTO THE LAKE!' : racer.endReason || 'CRASHED!';
-      if (overLake) onSplash(racer.x, 1.6, racer.z);
+      racer.endReason = overWater
+        ? overRealWater
+          ? 'SPLASHED INTO THE WATER!'
+          : 'SPLASHED INTO THE LAKE!'
+        : racer.endReason || 'CRASHED!';
+      if (overWater) onSplash(racer.x, waterSurfaceY, racer.z);
       else onCrashImpact(racer.x, terrainY, racer.z);
     }
   } else if (racer.state === 'crashing') {
