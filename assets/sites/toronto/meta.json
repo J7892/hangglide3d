@@ -14,6 +14,7 @@
   "speedScale": 0.45,
   "waterY": 3.0,
   "waterTol": 0.65,
+  "waterPlaneY": 3.45,
   "hasBuildings": true,
   "landmark": {
     "type": "cn_tower",

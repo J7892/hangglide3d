@@ -233,8 +233,22 @@ export class Renderer3D {
     this.sunLight.position.copy(this.sunUnitDir).multiplyScalar(800);
     this.sunDisc.material.color.setHex(isGolden ? 0xffcf87 : 0xfff7d6);
 
-    // 1. Procedural 3D Terrain Mesh (+ Pre-baked 3D City Skyline & Hero Landmark on urban sites)
+    // 1. Procedural 3D Terrain Mesh (+ Pre-baked 3D City Skyline, Hero Landmark & Real-Site Water Plane)
     this.buildTerrainMesh(level);
+    if (typeof level.realSite?.meta?.waterPlaneY === 'number') {
+      const wy = level.realSite.meta.waterPlaneY;
+      const isGolden = level.timeOfDay === 'golden';
+      const waterGeo = new THREE.PlaneGeometry(70000, 70000);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: isGolden ? 0x1e4c68 : 0x1a5b82,
+        roughness: 0.24,
+        metalness: 0.35,
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = wy;
+      this.worldGroup.add(waterMesh);
+    }
     if (level.realSite?.buildings) {
       this.buildCityBuildings(level);
     }
