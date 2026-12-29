@@ -723,13 +723,13 @@ export function buildLevel(
     timeOfDay: tod.id,
     thermalMult: tod.thermalMult,
     sinkMult: tod.sinkMult,
-    // Golden hour warm alpenglow sky & fog overrides
+    // Golden hour warm alpenglow sky & fog overrides (bright late-afternoon sunlight)
     ...(isGolden
       ? {
-          skyTop: 0x241c4a,
-          skyHorizon: 0xf09c68,
-          fogColor: 0xd9976c,
-          sunColor: 0xffa654,
+          skyTop: 0x3e4c8a,
+          skyHorizon: 0xffbe88,
+          fogColor: 0xe8b896,
+          sunColor: 0xffca80,
         }
       : {}),
   };

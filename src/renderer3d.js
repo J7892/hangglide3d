@@ -220,18 +220,18 @@ export class Renderer3D {
     this.skyMat.uniforms.bottomColor.value.setHex(level.groundColor);
     this.scene.fog = new THREE.FogExp2(level.fogColor, level.realSite ? 0.000042 : 0.00046);
     const isGolden = level.timeOfDay === 'golden';
-    this.hemiLight.color.setHex(isGolden ? 0xf2a97e : level.skyHorizon);
-    this.hemiLight.groundColor.setHex(isGolden ? 0x6b3a2e : level.groundColor);
-    this.hemiLight.intensity = isGolden ? 0.72 : 0.85;
+    this.hemiLight.color.setHex(isGolden ? 0xffd6ad : level.skyHorizon);
+    this.hemiLight.groundColor.setHex(isGolden ? 0x9e7054 : level.groundColor);
+    this.hemiLight.intensity = isGolden ? 1.08 : 0.85;
     this.sunLight.color.setHex(level.sunColor);
-    this.sunLight.intensity = isGolden ? 1.85 : 1.55;
+    this.sunLight.intensity = isGolden ? 2.15 : 1.55;
 
-    // Low dramatic western sun for Golden Hour alpenglow vs high midday sun
+    // Warm late-afternoon western sun for luminous Golden Hour alpenglow vs high midday sun
     this.sunUnitDir = isGolden
-      ? new THREE.Vector3(-0.78, 0.14, -0.61).normalize()
+      ? new THREE.Vector3(-0.74, 0.24, -0.62).normalize()
       : new THREE.Vector3(0.32, 0.44, -0.84).normalize();
     this.sunLight.position.copy(this.sunUnitDir).multiplyScalar(800);
-    this.sunDisc.material.color.setHex(isGolden ? 0xffb366 : 0xfff7d6);
+    this.sunDisc.material.color.setHex(isGolden ? 0xffcf87 : 0xfff7d6);
 
     // 1. Procedural 3D Terrain Mesh
     this.buildTerrainMesh(level);
