@@ -548,6 +548,10 @@ kbd {
     color: var(--c64-focus);
     font-size: 0.9rem;
   }
+
+  .touch-btn[hidden] {
+    display: none;
+  }
 }
 
 /* Compact single-row scrollable toolbar on landscape phones / installed PWA for maximum sky view */

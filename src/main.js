@@ -2340,6 +2340,19 @@ function loop(now) {
   const localRacer = getLocalRacer();
   const remoteRacer = getRemoteRacer();
   const showOpp = gameMode === 'net_2p' || gameMode === '1p_pilot';
+  const isTouchDevice = Boolean(
+    window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0
+  );
+
+  // Hide mobile GO button once launched and actively flying
+  if (touchAction) {
+    const waitingToSkipAi =
+      state === 'playing' &&
+      gameMode === '1p_pilot' &&
+      (localRacer.state === 'landed' || localRacer.state === 'crashed');
+    const hideGo = state === 'title' || (state === 'playing' && localRacer.state !== 'ready' && !waitingToSkipAi);
+    touchAction.hidden = hideGo;
+  }
 
   renderer3d.updateAndRender(level, localRacer, remoteRacer, {
     elapsed,
@@ -2371,6 +2384,7 @@ function loop(now) {
     bannerTimer,
     lightningFlash,
     cameraMode: renderer3d.cameraMode,
+    isTouchDevice,
   });
 
   requestAnimationFrame(loop);

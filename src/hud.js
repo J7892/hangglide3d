@@ -73,6 +73,7 @@ export class FlightHud {
       bannerTimer,
       lightningFlash,
       cameraMode,
+      isTouchDevice,
     } = opts;
 
     // Lightning flash screen overlay
@@ -566,11 +567,12 @@ export class FlightHud {
 
       ctx.font = '700 17px ui-monospace, monospace';
       ctx.fillStyle = blink ? '#bfce72' : '#ffffff';
-      ctx.fillText('PRESS SPACE TO LAUNCH', W * 0.5, boxY + 24);
+      ctx.fillText(isTouchDevice ? 'PRESS GO TO LAUNCH' : 'PRESS SPACE TO LAUNCH', W * 0.5, boxY + 24);
       ctx.font = '700 11px ui-monospace, monospace';
       ctx.fillStyle = '#67b6bd';
-      const hint =
-        controlMode === 'set'
+      const hint = isTouchDevice
+        ? 'LEFT THUMB TO FLY   DRAG SKY TO LOOK AROUND'
+        : controlMode === 'set'
           ? '←/→ BANK   ↑/↓ SET SPEED   T: TRIM   V: CAMERA'
           : invertedPitch
             ? '←/→ BANK   ↑ DIVE   ↓ FLARE   V: CAMERA'
