@@ -75,7 +75,7 @@ const INVERTED_KEY = 'hangglider3d_inverted';
 
 const GAME_MODES = [
   { id: '1p_time', label: '1P ELAPSED TIME' },
-  { id: '1p_pilot', label: '1P VS PILOT' },
+  { id: '1p_pilot', label: '1P VS COMPUTER' },
   { id: 'net_2p', label: 'NETWORK 2P RACE' },
   { id: '2p_turn', label: '2P TURN MATCH-UP' },
 ];
@@ -398,7 +398,7 @@ function renderOverlay() {
         },
       },
       {
-        label: 'PILOT',
+        label: 'COMPUTER PILOT',
         val: getPilotSkill().label,
         action: () => {
           selectedPilotIdx = (selectedPilotIdx + 1) % PILOT_SKILLS.length;
@@ -979,16 +979,16 @@ function resolvePilotRace(skipWaiting = false) {
       showBanner('YOU FINISHED FIRST! LAND SAFELY', 3.2);
     } else if (racer2.finished) {
       raceWinner = 2;
-      matchWinnerText = `${getPilotSkill().label} PILOT WINS!`;
-      showBanner(`${getPilotSkill().label} PILOT CROSSED FIRST!`, 3.2);
+      matchWinnerText = `${getPilotSkill().label} COMPUTER WINS!`;
+      showBanner(`${getPilotSkill().label} COMPUTER CROSSED FIRST!`, 3.2);
     }
   }
 
   if (raceWinner && ((raceWinner === 1 && p1Done) || (raceWinner === 2 && (aiDone || skipWaiting)))) {
     summaryReason =
       raceWinner === 1
-        ? `BEAT ${getPilotSkill().label} PILOT!`
-        : `${getPilotSkill().label} PILOT FINISHED IN ${formatTime(racer2.finishTime)}`;
+        ? `BEAT ${getPilotSkill().label} COMPUTER!`
+        : `${getPilotSkill().label} COMPUTER FINISHED IN ${formatTime(racer2.finishTime)}`;
     state = 'level_clear';
     stateTimer = 0;
     renderOverlay();
@@ -999,9 +999,9 @@ function resolvePilotRace(skipWaiting = false) {
     const p1Dist = Math.round(glider.maxReachDist);
     const aiDist = Math.round(racer2.maxReachDist);
     if (p1Dist > aiDist) matchWinnerText = 'YOU WIN BY DISTANCE!';
-    else if (aiDist > p1Dist) matchWinnerText = `${getPilotSkill().label} PILOT WINS!`;
+    else if (aiDist > p1Dist) matchWinnerText = `${getPilotSkill().label} COMPUTER WINS!`;
     else matchWinnerText = 'TIE DISTANCE!';
-    summaryReason = `YOU: ${p1Dist}M · ${getPilotSkill().label} PILOT: ${aiDist}M`;
+    summaryReason = `YOU: ${p1Dist}M · COMPUTER: ${aiDist}M`;
     state = 'level_clear';
     stateTimer = 0;
     renderOverlay();
