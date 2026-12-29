@@ -463,6 +463,18 @@ function renderOverlay() {
     overlayTitle.textContent = 'PAUSED';
     addStat('FLIGHT PAUSED', 'accent');
     addCta('RESUME (SPACE)', togglePause);
+  } else if (state === 'confirm_menu') {
+    overlayTitle.textContent = 'RETURN TO MAIN MENU?';
+    addStat('Your current flight will end.', 'warn');
+    addCta('KEEP FLYING (ESC)', cancelReturnToMenu);
+    const leaveBtn = document.createElement('button');
+    leaveBtn.type = 'button';
+    leaveBtn.className = 'menu-row';
+    leaveBtn.style.justifyContent = 'center';
+    leaveBtn.style.marginTop = '4px';
+    leaveBtn.textContent = 'YES, RETURN TO MENU (ENTER)';
+    leaveBtn.addEventListener('click', returnToMenu);
+    overlayBody.appendChild(leaveBtn);
   } else if (state === 'turn_handoff') {
     overlayTitle.textContent = 'PLAYER 1 DONE';
     addStat(summaryReason, 'accent');
@@ -765,6 +777,26 @@ function togglePause() {
     renderOverlay();
     glCanvas.focus();
   }
+}
+
+let stateBeforeConfirm = 'playing';
+
+function requestReturnToMenu() {
+  if (state === 'playing' || state === 'paused') {
+    stateBeforeConfirm = state;
+    state = 'confirm_menu';
+    sidAudio.updateWindRush(0, false);
+    renderOverlay();
+  } else {
+    returnToMenu();
+  }
+}
+
+function cancelReturnToMenu() {
+  if (state !== 'confirm_menu') return;
+  state = stateBeforeConfirm === 'paused' ? 'paused' : 'playing';
+  renderOverlay();
+  glCanvas.focus();
 }
 
 function returnToMenu() {
@@ -1403,7 +1435,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === '?') {
     if (guideDialog && !guideDialog.open) guideDialog.showModal();
   } else if (e.key === 'Escape' && state !== 'title') {
-    returnToMenu();
+    if (state === 'confirm_menu') cancelReturnToMenu();
+    else requestReturnToMenu();
+  } else if (state === 'confirm_menu') {
+    if (e.key === 'Enter') returnToMenu();
+    else if (e.key === ' ') cancelReturnToMenu();
+    return;
   } else if (e.key === ' ' || e.key === 'Enter') {
     if (
       state === 'game_over' ||
@@ -1466,7 +1503,7 @@ glCanvas.addEventListener('pointercancel', endDrag);
 // Toolbar & Dialog bindings
 btnStart.addEventListener('click', startNewGame);
 btnPause.addEventListener('click', togglePause);
-btnMenu.addEventListener('click', returnToMenu);
+btnMenu.addEventListener('click', requestReturnToMenu);
 btnWing.addEventListener('click', toggleWingType);
 btnCam.addEventListener('click', toggleCameraMode);
 btnUnits.addEventListener('click', toggleSpeedUnits);
