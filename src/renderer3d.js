@@ -257,7 +257,12 @@ export class Renderer3D {
       this.buildCityBuildings(level);
     }
     if (level.realSite?.meta?.landmark) {
-      this.buildLandmark(level);
+      this.buildLandmark(level.realSite.meta.landmark);
+    }
+    if (Array.isArray(level.realSite?.meta?.extraLandmarks)) {
+      for (const extraLm of level.realSite.meta.extraLandmarks) {
+        this.buildLandmark(extraLm);
+      }
     }
 
     // 2. Lakes & Shoreline Towns (valley / alpine courses)
@@ -585,8 +590,7 @@ export class Renderer3D {
     this.worldGroup.add(cityMesh);
   }
 
-  buildLandmark(level) {
-    const lm = level.realSite?.meta?.landmark;
+  buildLandmark(lm) {
     if (!lm) return;
 
     if (lm.type === 'cn_tower') {
@@ -941,6 +945,80 @@ export class Renderer3D {
       monument.add(head);
 
       this.worldGroup.add(monument);
+    } else if (lm.type === 'statue_of_liberty') {
+      // Statue of Liberty on Liberty Island (heroic 1.5x scale so Lady Liberty & torch shine across NY Harbor!)
+      const s = (lm.scale || 0.884) * 1.5;
+      const liberty = new THREE.Group();
+      liberty.position.set(lm.x, lm.y, lm.z);
+      liberty.rotation.y = lm.yaw ?? -2.35; // Facing SE toward the Narrows & Atlantic
+
+      const fortMat = new THREE.MeshStandardMaterial({ color: 0xb9b2a4, roughness: 0.84, metalness: 0.05 });
+      const pedMat = new THREE.MeshStandardMaterial({ color: 0xd9d2c4, roughness: 0.72, metalness: 0.08 });
+      const copperMat = new THREE.MeshStandardMaterial({
+        color: 0x62b69a, // Iconic oxidized verdigris patina green
+        roughness: 0.56,
+        metalness: 0.28,
+      });
+      const torchGoldMat = new THREE.MeshBasicMaterial({ color: 0xffd15c });
+
+      // 1) Star-shaped Fort Wood stone bastion base (0 -> 14m)
+      const fortBase = new THREE.Mesh(new THREE.CylinderGeometry(28 * s, 32 * s, 12 * s, 11), fortMat);
+      fortBase.position.y = 6 * s;
+      liberty.add(fortBase);
+
+      // 2) Neoclassical stepped granite pedestal (12 -> 47m)
+      const pedLower = new THREE.Mesh(new THREE.BoxGeometry(19 * s, 14 * s, 19 * s), pedMat);
+      pedLower.position.y = 19 * s;
+      liberty.add(pedLower);
+
+      const pedMid = new THREE.Mesh(new THREE.BoxGeometry(15 * s, 18 * s, 15 * s), pedMat);
+      pedMid.position.y = 35 * s;
+      liberty.add(pedMid);
+
+      const pedCap = new THREE.Mesh(new THREE.BoxGeometry(17 * s, 3.5 * s, 17 * s), pedMat);
+      pedCap.position.y = 45.5 * s;
+      liberty.add(pedCap);
+
+      // 3) Draped verdigris-green copper robe & torso (47 -> 80m)
+      const robe = new THREE.Mesh(new THREE.CylinderGeometry(3.8 * s, 6.8 * s, 30 * s, 12), copperMat);
+      robe.position.y = 62 * s;
+      liberty.add(robe);
+
+      // Left arm & Declaration tablet
+      const tablet = new THREE.Mesh(new THREE.BoxGeometry(2.2 * s, 6.5 * s, 4.8 * s), copperMat);
+      tablet.position.set(-4.8 * s, 68 * s, -1.2 * s);
+      tablet.rotation.z = 0.22;
+      liberty.add(tablet);
+
+      // Head & iconic 7-ray crown spikes
+      const head = new THREE.Mesh(new THREE.SphereGeometry(2.8 * s, 12, 10), copperMat);
+      head.scale.set(0.92, 1.15, 0.96);
+      head.position.set(0, 80 * s, 0);
+      liberty.add(head);
+
+      for (let i = 0; i < 7; i++) {
+        const ang = -Math.PI * 0.42 + (i / 6) * Math.PI * 0.84;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.45 * s, 4.4 * s, 5), copperMat);
+        spike.position.set(Math.sin(ang) * 3.8 * s, 82.4 * s + Math.cos(ang) * 1.4 * s, -0.8 * s);
+        spike.rotation.z = -ang;
+        liberty.add(spike);
+      }
+
+      // Raised right arm holding the glowing golden torch high above Upper NY Bay (74 -> 93m)
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(1.1 * s, 1.5 * s, 16 * s, 8), copperMat);
+      arm.position.set(4.5 * s, 82.5 * s, -0.6 * s);
+      arm.rotation.z = -0.14;
+      liberty.add(arm);
+
+      const torchCup = new THREE.Mesh(new THREE.CylinderGeometry(1.9 * s, 1.0 * s, 3.2 * s, 10), copperMat);
+      torchCup.position.set(5.6 * s, 91.2 * s, -0.6 * s);
+      liberty.add(torchCup);
+
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(1.6 * s, 5.2 * s, 8), torchGoldMat);
+      flame.position.set(5.6 * s, 95.2 * s, -0.6 * s);
+      liberty.add(flame);
+
+      this.worldGroup.add(liberty);
     }
   }
 

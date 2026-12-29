@@ -66,5 +66,15 @@
     "elevM": 32.1,
     "y": 28.4
   },
-  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap",
+  "extraLandmarks": [
+    {
+      "type": "statue_of_liberty",
+      "x": -3025.2,
+      "y": 1.2,
+      "z": 5703.6,
+      "yaw": -2.35,
+      "scale": 0.884
+    }
+  ]
 }
