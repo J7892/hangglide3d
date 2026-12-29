@@ -28,12 +28,13 @@
     "y": 14.1
   },
   "finishPylon": {
-    "lat": 51.261,
-    "lon": -116.873,
-    "x": 6557.8,
-    "z": 2721.1,
-    "elevM": 1820.0,
-    "y": 928.0
+    "name": "Muller Flight Park LZ",
+    "lat": 51.24368,
+    "lon": -116.91949,
+    "x": 3759.1,
+    "z": 4365.3,
+    "elevM": 787.0,
+    "y": 15.0
   },
   "attribution": "Elevation: AWS Terrain Tiles · Imagery: Esri World Imagery"
 }

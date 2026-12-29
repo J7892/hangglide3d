@@ -190,8 +190,11 @@ export class Renderer3D {
     this.buildLakes(level);
     this.buildTowns(level);
 
-    // 3. Launch Cliff Pad & Windsocks
+    // 3. Launch Cliff Pad & Windsocks (+ Official Ground LZ marker on real sites)
     this.buildLaunchPad(level);
+    if (level.realSite) {
+      this.buildLandingZone(level.finishX, level.finishZ, level);
+    }
 
     // 4. Goal Gate (oneWay) OR Turn Pylon + Start/Finish Pylon (out-and-back); none in Free Flight
     if (!level.freeFlight) {
@@ -456,6 +459,48 @@ export class Renderer3D {
     this.windSocks.push({ pivot: sockPivot, sock, z });
   }
 
+  buildLandingZone(x, z, level) {
+    const gy = sampleTerrainHeight(x, z, level);
+    const lzGroup = new THREE.Group();
+    lzGroup.position.set(x, gy + 0.8, z);
+
+    // Crisp white landing circle + inner target ring on the official LZ
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+    });
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(42, 48, 36), ringMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    lzGroup.add(outerRing);
+
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(12, 16, 28), ringMat);
+    innerRing.rotation.x = -Math.PI / 2;
+    lzGroup.add(innerRing);
+
+    // Subtle green landing pad tint inside the circle
+    const padDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(42, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x55a049,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+      })
+    );
+    padDisc.rotation.x = -Math.PI / 2;
+    padDisc.position.y = -0.15;
+    lzGroup.add(padDisc);
+
+    this.worldGroup.add(lzGroup);
+
+    // LZ windsock on the edge of the landing circle
+    const sockX = x + 56;
+    const sockZ = z;
+    this.addWindSock(sockX, sampleTerrainHeight(sockX, sockZ, level), sockZ);
+  }
+
   buildPylon(x, z, level, towerColor, beaconColor, kind) {
     const groundY = sampleTerrainHeight(x, z, level);
     const group = new THREE.Group();
@@ -464,7 +509,7 @@ export class Renderer3D {
     const isReal = Boolean(level.realSite);
     const height = isReal
       ? kind === 'FINISH'
-        ? Math.max(140, (level.launchY - groundY) + 95)
+        ? 520
         : 680
       : kind === 'TURN'
         ? 145
@@ -473,7 +518,7 @@ export class Renderer3D {
     const segH = height / segments;
 
     for (let i = 0; i < segments; i++) {
-      const rScale = isReal ? (kind === 'FINISH' ? 1.8 : 3.5) : 1;
+      const rScale = isReal ? (kind === 'FINISH' ? 2.8 : 3.5) : 1;
       const rBot = (5.5 - (i / segments) * 2.5) * rScale;
       const rTop = (5.5 - ((i + 1) / segments) * 2.5) * rScale;
       const segMat = new THREE.MeshStandardMaterial({
@@ -487,16 +532,16 @@ export class Renderer3D {
 
     // Glowing beacon orb on top
     const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(isReal ? (kind === 'FINISH' ? 12 : 24) : 6.5, 0),
+      new THREE.OctahedronGeometry(isReal ? (kind === 'FINISH' ? 18 : 24) : 6.5, 0),
       new THREE.MeshBasicMaterial({ color: beaconColor })
     );
-    orb.position.y = height + (isReal ? 18 : 7);
+    orb.position.y = height + (isReal ? 20 : 7);
     group.add(orb);
 
     // Translucent vertical light beam for long-range visibility
-    const beamH = isReal ? (kind === 'FINISH' ? Math.max(400, level.cloudY - groundY) : 1850) : 230;
+    const beamH = isReal ? (kind === 'FINISH' ? Math.max(700, level.cloudY - groundY) : 1850) : 230;
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(isReal ? 9 : 2.2, isReal ? 9 : 2.2, beamH, 8, 1, true),
+      new THREE.CylinderGeometry(isReal ? 10 : 2.2, isReal ? 10 : 2.2, beamH, 8, 1, true),
       new THREE.MeshBasicMaterial({
         color: beaconColor,
         transparent: true,
@@ -510,7 +555,7 @@ export class Renderer3D {
 
     // Floating checkpoint ring around pylon
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(level.pylonRadius * 0.85, isReal ? 4.2 : 1.4, 8, 28),
+      new THREE.TorusGeometry(level.pylonRadius * 0.85, isReal ? 4.5 : 1.4, 8, 28),
       new THREE.MeshBasicMaterial({
         color: beaconColor,
         transparent: true,
@@ -520,7 +565,7 @@ export class Renderer3D {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = isReal
       ? kind === 'FINISH'
-        ? Math.max(55, level.launchY - groundY + 12)
+        ? 340
         : 540
       : Math.max(45, CLIFF_Y - groundY - 10);
     group.add(ring);

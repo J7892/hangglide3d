@@ -33,12 +33,13 @@
     "y": 174.8
   },
   "finishPylon": {
-    "lat": 49.2258,
-    "lon": -65.7885,
-    "x": 2595.7,
-    "z": 4039.4,
-    "elevM": 340.0,
-    "y": 312.0
+    "name": "Mont-Saint-Pierre Attero LZ",
+    "lat": 49.22012,
+    "lon": -65.80081,
+    "x": 1831.5,
+    "z": 4570.8,
+    "elevM": 10.0,
+    "y": 8.3
   },
   "attribution": "Elevation: AWS Terrain Tiles \u00b7 Imagery: Esri World Imagery"
 }
