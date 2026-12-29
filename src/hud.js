@@ -65,6 +65,7 @@ export class FlightHud {
       controlMode,
       invertedPitch,
       speedUnits,
+      simSpeed,
       difficulty,
       bannerMsg,
       bannerTimer,
@@ -379,8 +380,9 @@ export class FlightHud {
     ctx.font = '700 9px ui-monospace, monospace';
     ctx.fillStyle = '#9f9f9f';
     const diffShort = difficulty.id === 'medium' ? 'MED' : difficulty.label;
+    const spdTag = simSpeed && simSpeed !== 1 ? ` · ${simSpeed}x` : '';
     ctx.fillText(
-      `${level.name} · ${diffShort} · ${cameraMode.toUpperCase()}`,
+      `${level.name} · ${diffShort} · ${cameraMode.toUpperCase()}${spdTag}`,
       rightX + 10,
       topY + 92,
       panelW - 18

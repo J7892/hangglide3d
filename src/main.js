@@ -41,6 +41,7 @@ const btnMenu = document.getElementById('btn-menu');
 const btnWing = document.getElementById('btn-wing');
 const btnCam = document.getElementById('btn-cam');
 const btnUnits = document.getElementById('btn-units');
+const btnSpeed = document.getElementById('btn-speed');
 const btnFull = document.getElementById('btn-full');
 const btnSound = document.getElementById('btn-sound');
 const btnGuide = document.getElementById('btn-guide');
@@ -98,6 +99,13 @@ let state = 'title'; // 'title' | 'playing' | 'paused' | 'turn_handoff' | 'fligh
 let selectedModeIdx = 0;
 let menuFocusIdx = 0;
 let gameMode = GAME_MODES[0].id;
+const SIM_SPEEDS = [1, 1.25, 1.5, 2, 3];
+let simSpeedIdx = 0;
+
+function getSimSpeed() {
+  if (gameMode === 'net_2p') return 1;
+  return SIM_SPEEDS[simSpeedIdx % SIM_SPEEDS.length];
+}
 let selectedDiffIdx = 1;
 let selectedCourseIdx = 0;
 let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
@@ -191,6 +199,12 @@ function syncToolbar() {
 
   btnUnits.textContent = speedUnits === 'kmh' ? 'KM/H' : 'MPH';
 
+  if (btnSpeed) {
+    const spd = getSimSpeed();
+    btnSpeed.setAttribute('aria-pressed', String(spd !== 1));
+    btnSpeed.textContent = `SPD: ${spd}x`;
+  }
+
   if (btnFull) {
     const isFull = Boolean(document.fullscreenElement);
     btnFull.setAttribute('aria-pressed', String(isFull));
@@ -256,6 +270,18 @@ function toggleSpeedUnits() {
     // ignore
   }
   syncToolbar();
+  glCanvas.focus();
+}
+
+function cycleSimSpeed() {
+  if (gameMode === 'net_2p') {
+    showBanner('SPEED LOCKED AT 1x IN 2P NETWORK', 1.8);
+    return;
+  }
+  simSpeedIdx = (simSpeedIdx + 1) % SIM_SPEEDS.length;
+  const spd = getSimSpeed();
+  syncToolbar();
+  if (state === 'playing') showBanner(`SIM SPEED: ${spd}x`, 1.4);
   glCanvas.focus();
 }
 
@@ -1368,6 +1394,7 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'q') keys.glanceL = true;
   else if (k === 'e') keys.glanceR = true;
   else if (k === 'v') toggleCameraMode();
+  else if (k === 'x') cycleSimSpeed();
   else if (k === 'f') toggleFullScreen();
   else if (k === 'm') toggleMute();
   else if (k === 't') {
@@ -1443,6 +1470,7 @@ btnMenu.addEventListener('click', returnToMenu);
 btnWing.addEventListener('click', toggleWingType);
 btnCam.addEventListener('click', toggleCameraMode);
 btnUnits.addEventListener('click', toggleSpeedUnits);
+if (btnSpeed) btnSpeed.addEventListener('click', cycleSimSpeed);
 if (btnFull) btnFull.addEventListener('click', toggleFullScreen);
 btnSound.addEventListener('click', toggleMute);
 btnGuide.addEventListener('click', () => {
@@ -1508,9 +1536,10 @@ function loop(now) {
     elapsed += dt;
     updateClouds(dt);
   } else if (state === 'playing') {
-    elapsed += dt;
-    const steps = Math.max(1, Math.ceil(dt / MAX_SUB_DT));
-    const subDt = dt / steps;
+    const simDt = dt * getSimSpeed();
+    elapsed += simDt;
+    const steps = Math.max(1, Math.ceil(simDt / MAX_SUB_DT));
+    const subDt = simDt / steps;
     for (let s = 0; s < steps; s++) {
       updatePlaying(subDt);
       if (state !== 'playing') break;
@@ -1552,6 +1581,7 @@ function loop(now) {
     controlMode,
     invertedPitch,
     speedUnits,
+    simSpeed: getSimSpeed(),
     difficulty: getDifficulty(),
     bannerMsg,
     bannerTimer,
