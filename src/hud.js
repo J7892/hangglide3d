@@ -2,6 +2,7 @@
 
 import { getPolarSink, getWindAt, sampleTerrainHeight } from './world.js';
 import { getAirspeed, getWingSpecs } from './physics.js';
+import { worldToLatLon } from './realsite.js';
 
 const KMH_PER_MPH = 1.609344;
 
@@ -533,6 +534,26 @@ export class FlightHud {
       ctx.fillRect(W * 0.5 - tw * 0.5, H * 0.32 - 17, tw, 26);
       ctx.fillStyle = '#bfce72';
       ctx.fillText(bannerMsg, W * 0.5, H * 0.32);
+    }
+
+    // Live WGS84 GPS coordinates pill at bottom-left on real-world sites
+    if (level.realSite?.meta) {
+      const gps = worldToLatLon(racer.x, racer.z, level.realSite.meta);
+      if (gps) {
+        const latHem = gps.lat >= 0 ? 'N' : 'S';
+        const lonHem = gps.lon >= 0 ? 'E' : 'W';
+        const gpsText = `GPS ${Math.abs(gps.lat).toFixed(4)}°${latHem}  ${Math.abs(gps.lon).toFixed(4)}°${lonHem}`;
+        ctx.font = '700 11px ui-monospace, monospace';
+        const gw = ctx.measureText(gpsText).width + 16;
+        ctx.fillStyle = 'rgba(12, 16, 26, 0.62)';
+        ctx.fillRect(12, H - 28, gw, 20);
+        ctx.strokeStyle = 'rgba(103, 182, 189, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(12, H - 28, gw, 20);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#67b6bd';
+        ctx.fillText(gpsText, 20, H - 14);
+      }
     }
 
     // Subtle real-site data attribution at bottom-right

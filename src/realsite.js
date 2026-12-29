@@ -55,3 +55,22 @@ export async function loadRealSite(siteId) {
 export function getCachedRealSite(siteId) {
   return siteCache.get(siteId) || null;
 }
+
+/**
+ * Convert 3D world (x, z) on a real site back into exact WGS84 (lat, lon) via inverse Web Mercator.
+ */
+export function worldToLatLon(x, z, meta) {
+  if (!meta || typeof meta.tx0 !== 'number' || typeof meta.ty0 !== 'number') return null;
+  const zLvl = meta.tileZoom || 12;
+  const grid = meta.tileGrid || 4;
+  const n = 2 ** zLvl;
+  const span = meta.worldSpan || 21000;
+  const u = x / span + 0.5;
+  const v = z / span + 0.5;
+  const fx = meta.tx0 + u * grid;
+  const fy = meta.ty0 + v * grid;
+  const lon = (fx / n) * 360 - 180;
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * fy) / n)));
+  const lat = (latRad * 180) / Math.PI;
+  return { lat, lon };
+}
