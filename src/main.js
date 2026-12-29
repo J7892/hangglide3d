@@ -9,6 +9,7 @@ import {
   DIFFICULTIES,
   LEVELS,
   ROUTES,
+  WIND_LEVELS,
   VALLEY_HALF_W,
   buildLevel,
   clearOfSinkZone,
@@ -107,6 +108,7 @@ function getSimSpeed() {
   return SIM_SPEEDS[simSpeedIdx % SIM_SPEEDS.length];
 }
 let selectedDiffIdx = 1;
+let selectedWindIdx = 1; // 0: LIGHT, 1: MODERATE, 2: STRONG
 let selectedCourseIdx = 0;
 let selectedRouteIdx = 0; // 0: OUT & RETURN, 1: OUT TO GOAL, 2: FREE FLIGHT
 let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
@@ -150,6 +152,10 @@ let raceWinner = 0;
 
 function getDifficulty() {
   return DIFFICULTIES[selectedDiffIdx % DIFFICULTIES.length];
+}
+
+function getWindLevel() {
+  return WIND_LEVELS[selectedWindIdx % WIND_LEVELS.length];
 }
 
 function getCourse() {
@@ -407,6 +413,15 @@ function renderOverlay() {
         },
       },
       {
+        label: 'WIND',
+        val: getWindLevel().label,
+        action: () => {
+          selectedWindIdx = (selectedWindIdx + 1) % WIND_LEVELS.length;
+          sidAudio.playTurn();
+          renderOverlay();
+        },
+      },
+      {
         label: 'SERIES',
         val: endlessMode ? 'ENDLESS' : '3-RACE',
         action: () => {
@@ -578,7 +593,7 @@ async function previewSelectedCourse() {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
     if (getCourse().id !== course.id) return;
   }
-  level = buildLevel(0, getDifficulty(), course, realSiteData, getRoute().id);
+  level = buildLevel(0, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel());
   seedHazardsAndThermals(level, 0, getDifficulty());
   renderer3d.buildWorld(level);
 }
@@ -589,7 +604,7 @@ async function loadLevelAndRebuild() {
   if (course.realSiteId) {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
   }
-  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData, getRoute().id);
+  level = buildLevel(levelIndex, getDifficulty(), course, realSiteData, getRoute().id, getWindLevel());
   seedHazardsAndThermals(level, levelIndex, getDifficulty());
   renderer3d.buildWorld(level);
   thermalSpawnTimer = 2.5;
@@ -1371,7 +1386,7 @@ window.addEventListener('keydown', (e) => {
   sidAudio.ensureContext();
 
   if (state === 'title') {
-    const totalRows = GAME_MODES.length + 8;
+    const totalRows = GAME_MODES.length + 9;
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
       menuFocusIdx = (menuFocusIdx - 1 + totalRows) % totalRows;
       if (menuFocusIdx < GAME_MODES.length) selectedModeIdx = menuFocusIdx;
@@ -1401,9 +1416,11 @@ window.addEventListener('keydown', (e) => {
       } else if (menuFocusIdx === mLen + 3) varioMode = !varioMode;
       else if (menuFocusIdx === mLen + 4) {
         selectedDiffIdx = (selectedDiffIdx + dir + DIFFICULTIES.length) % DIFFICULTIES.length;
-      } else if (menuFocusIdx === mLen + 5) endlessMode = !endlessMode;
-      else if (menuFocusIdx === mLen + 6) toggleControlMode();
-      else if (menuFocusIdx === mLen + 7) toggleInvertedPitch();
+      } else if (menuFocusIdx === mLen + 5) {
+        selectedWindIdx = (selectedWindIdx + dir + WIND_LEVELS.length) % WIND_LEVELS.length;
+      } else if (menuFocusIdx === mLen + 6) endlessMode = !endlessMode;
+      else if (menuFocusIdx === mLen + 7) toggleControlMode();
+      else if (menuFocusIdx === mLen + 8) toggleInvertedPitch();
       sidAudio.playTurn();
       renderOverlay();
       return;

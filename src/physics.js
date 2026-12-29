@@ -163,13 +163,24 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
   if (racer.state === 'flying') {
     const wing = getWingSpecs(racer);
     const slowRange = wing.trimSpeed - wing.stallSpeed;
-    const wind = getWindAt(level, racer.z);
+    const wind = getWindAt(level, racer.z, racer.y, elapsedTime);
+    const windSpd = Math.hypot(wind.wx, wind.wz);
 
     // Steering -> smooth bank angle (roll) -> coordinated yaw turn
     const steerInput = (ctrlKeys.right ? 1 : 0) - (ctrlKeys.left ? 1 : 0);
     const targetRoll = steerInput * wing.maxBank;
     const rollSpeed = steerInput !== 0 ? wing.rollRate : wing.rollRate * 1.45;
     racer.roll += (targetRoll - racer.roll) * Math.min(1, dt * rollSpeed * 2.4);
+    // Subtle gust & lee-rotor roll turbulence in stronger winds
+    if (windSpd > 7 || racer.activeRidge < -1.2) {
+      const rotor = racer.activeRidge < -1.2 ? Math.min(1, -racer.activeRidge / 4) * 0.45 : 0;
+      const gustIntensity = Math.max(0, (windSpd - 7) / 14) * 0.22 + rotor;
+      const turb =
+        Math.sin(elapsedTime * 3.7 + racer.x * 0.02 + racer.z * 0.02) *
+        Math.cos(elapsedTime * 2.3 - racer.y * 0.03) *
+        gustIntensity;
+      racer.roll = Math.max(-wing.maxBank * 1.08, Math.min(wing.maxBank * 1.08, racer.roll + turb * dt * 2.2));
+    }
     if (steerInput === 0 && Math.abs(racer.roll) < 0.005) racer.roll = 0;
 
     if (racer.stallTimer > 0) {

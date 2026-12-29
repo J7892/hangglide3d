@@ -15,6 +15,12 @@ export const ROUTES = [
   { id: 'free', label: 'FREE FLIGHT' },
 ];
 
+export const WIND_LEVELS = [
+  { id: 'light', label: 'LIGHT', mult: 0.65, gustAmp: 1.5 },
+  { id: 'moderate', label: 'MODERATE', mult: 1.35, gustAmp: 3.0 },
+  { id: 'strong', label: 'STRONG', mult: 2.15, gustAmp: 4.8 },
+];
+
 export const DIFFICULTIES = [
   {
     id: 'easy',
@@ -501,20 +507,39 @@ export function sampleTerrainHeight(x, z, level) {
 }
 
 /**
- * Wind vector (wx, wz) at position z, respecting per-course headwind/tailwind limits.
- * Note: Outbound is -Z, so wz > 0 is headwind outbound, wz < 0 is tailwind outbound.
+ * Wind vector (wx, wz) at position (z, y, elapsed), with:
+ * - User-selected wind strength multiplier (LIGHT / MODERATE / STRONG)
+ * - Altitude wind gradient (calmer near ground, stronger aloft near ridges/cloudbase)
+ * - Smooth spatial + temporal gusts
  */
-export function getWindAt(level, z) {
+export function getWindAt(level, z, y = null, elapsed = 0) {
   const baseZ = level.windZ || 0;
   const baseX = level.windX || 0;
   const seed = level.windSeed || 0;
-  const gustZ = Math.sin(z * 0.0045 + seed) * 3.5;
-  const gustX = Math.cos(z * 0.0032 + seed * 1.7) * 2.0;
-  const maxHead = level.maxHeadwind ?? 12; // positive wz = headwind outbound
-  const maxTail = level.maxTailwind ?? 12; // negative wz = tailwind outbound
+  const gustAmp = level.windGustAmp ?? 3.0;
+
+  // Spatial + time-varying gust
+  const gustZ =
+    Math.sin(z * 0.0045 + seed + elapsed * 0.28) * (gustAmp * 0.72) +
+    Math.cos(elapsed * 0.65 + seed * 1.3) * (gustAmp * 0.28);
+  const gustX =
+    Math.cos(z * 0.0032 + seed * 1.7 + elapsed * 0.24) * (gustAmp * 0.55) +
+    Math.sin(elapsed * 0.52 + seed) * (gustAmp * 0.25);
+
+  // Altitude wind gradient: 0.70x near valley floor -> 1.24x high aloft
+  let altMult = 1.0;
+  if (typeof y === 'number') {
+    const refTop = level.maxFlightY ?? MAX_FLIGHT_Y;
+    const altNorm = Math.max(0, Math.min(1, y / Math.max(100, refTop)));
+    altMult = 0.7 + altNorm * 0.54;
+  }
+
+  const maxHead = level.maxHeadwind ?? 20;
+  const maxTail = level.maxTailwind ?? 20;
+  const maxCross = 18;
   return {
-    wx: Math.max(-5.5, Math.min(5.5, baseX + gustX)),
-    wz: Math.max(-maxTail, Math.min(maxHead, baseZ + gustZ)),
+    wx: Math.max(-maxCross, Math.min(maxCross, (baseX + gustX) * altMult)),
+    wz: Math.max(-maxTail, Math.min(maxHead, (baseZ + gustZ) * altMult)),
   };
 }
 
@@ -608,8 +633,11 @@ export function buildLevel(
   diff = DIFFICULTIES[1],
   course = COURSES[0],
   realSiteData = null,
-  routeMode = null
+  routeMode = null,
+  windLevel = WIND_LEVELS[1]
 ) {
+  const windMult = windLevel?.mult ?? 1.35;
+  const windGustAmp = windLevel?.gustAmp ?? 3.0;
   const single = course?.def;
   const baseDef = single || LEVELS[levelIndex % LEVELS.length];
   const extra = single ? 0 : Math.max(0, levelIndex - 2);
@@ -631,21 +659,25 @@ export function buildLevel(
     stormCount: baseDef.stormCount + Math.min(6, extra),
     mountainCount: Math.min(4, (baseDef.mountainCount || 2) + Math.floor(extra / 2)),
     chargeDuration: baseDef.chargeDuration ?? 1.9,
+    windGustAmp,
+    windLevelId: windLevel?.id || 'moderate',
   };
 
-  // Real-world topography site (e.g. Mount 7, Golden BC)
+  // Real-world topography site (e.g. Mount 7, Mont-Saint-Pierre, Lake Annecy)
   if (course?.realSiteId && realSiteData) {
     const meta = realSiteData.meta;
     const halfSpan = realSiteData.worldSpan * 0.48;
     const cloudY = meta.cloudY || 2250;
     const maxFlightY = meta.maxFlightY || 2180;
-    // Use site's prevailing wind if defined (e.g. onshore St. Lawrence breeze at Mont-Saint-Pierre)
-    const windX = meta.prevailingWind
+    // Use site's prevailing wind scaled by chosen Wind Strength
+    const rawWx = meta.prevailingWind
       ? meta.prevailingWind.wx + (Math.random() - 0.5) * 2.0
-      : 3 + Math.random() * 3.5;
-    const windZ = meta.prevailingWind
+      : 4.5 + Math.random() * 3.0;
+    const rawWz = meta.prevailingWind
       ? meta.prevailingWind.wz + (Math.random() - 0.5) * 2.0
       : (Math.random() - 0.5) * 4.0;
+    const windX = rawWx * windMult;
+    const windZ = rawWz * windMult;
     const windSeed = Math.random() * Math.PI * 2;
 
     const clouds = [];
@@ -707,13 +739,13 @@ export function buildLevel(
   const pylonZ = def.oneWay ? -def.goalDist : -(def.length - 100);
   const finishZ = -70;
 
-  // Wind with per-course headwind/tailwind caps
+  // Wind with per-course headwind/tailwind caps & chosen wind strength
   const windDir = Math.random() < 0.5 ? -1 : 1; // +1 = headwind outbound, -1 = tailwind outbound
   const windLimit = windDir > 0 ? def.maxHeadwind : def.maxTailwind;
   const windSpan = windLimit ? Math.min(4, Math.max(2, windLimit - 1)) : 7;
-  const windSpeed = 2 + Math.floor(Math.random() * windSpan);
+  const windSpeed = (2.5 + Math.random() * windSpan) * windMult;
   const windZ = windDir * windSpeed;
-  const windX = (Math.random() - 0.5) * 3.0;
+  const windX = (Math.random() - 0.5) * 5.0 * windMult;
   const windSeed = Math.random() * Math.PI * 2;
 
   // Lakes with dependable pre-lake thermal position (and far shore if out-and-back)

@@ -1,6 +1,6 @@
 // Translucent First-Person Cockpit HUD (Canvas 2D Overlay)
 
-import { getWindAt, sampleTerrainHeight } from './world.js';
+import { getPolarSink, getWindAt, sampleTerrainHeight } from './world.js';
 import { getAirspeed, getWingSpecs } from './physics.js';
 
 const KMH_PER_MPH = 1.609344;
@@ -168,13 +168,30 @@ export class FlightHud {
       ctx.fill();
     }
 
-    // Opponent pip on compass tape in Network 2P
+    // Opponent pip on compass tape in Network 2P / 1P vs Pilot
     if (showRemote && remoteRacer && remoteRacer.state !== 'crashed') {
       const oppYaw = Math.atan2(-(remoteRacer.x - racer.x), -(remoteRacer.z - racer.z));
       const oppRelDeg = Math.max(-58, Math.min(58, (normalizeAngle(racer.yaw - oppYaw) * 180) / Math.PI));
       const ox = W * 0.5 + oppRelDeg * pxPerDeg;
       ctx.fillStyle = '#bfce72';
       ctx.fillRect(ox - 2, tapeY + 2, 4, 6);
+    }
+
+    // Ground-track / crosswind crab-angle diamond on compass tape
+    if (flying && racer.groundSpeed > 1.5) {
+      const trackYaw = Math.atan2(-racer.vx, -racer.vz);
+      const driftDeg = Math.max(-56, Math.min(56, (normalizeAngle(racer.yaw - trackYaw) * 180) / Math.PI));
+      if (Math.abs(driftDeg) > 1.5) {
+        const tx = W * 0.5 + driftDeg * pxPerDeg;
+        ctx.fillStyle = '#94e089';
+        ctx.beginPath();
+        ctx.moveTo(tx, tapeY + 19);
+        ctx.lineTo(tx + 4, tapeY + 23);
+        ctx.lineTo(tx, tapeY + 27);
+        ctx.lineTo(tx - 4, tapeY + 23);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.restore();
 
@@ -253,9 +270,9 @@ export class FlightHud {
       }
     }
 
-    // --- 2. LEFT INSTRUMENT PANEL (AS / GS / WIND) ---
+    // --- 2. LEFT INSTRUMENT PANEL (AS / GS / L/D / WIND) ---
     const panelW = 180;
-    const panelH = 98;
+    const panelH = 112;
     const leftX = 14;
     const topY = 12;
 
@@ -272,34 +289,72 @@ export class FlightHud {
     ctx.fillStyle = '#94e089';
     ctx.fillText(this.formatSpeed(groundspeed, speedUnits), leftX + 94, topY + 40);
 
-    // Set Speed target readout if active
-    if (controlMode === 'set' && flying) {
-      const targetSpd = getWingSpecs(racer).trimSpeed + racer.setBoost;
-      ctx.font = '700 10px ui-monospace, monospace';
-      ctx.fillStyle = '#67b6bd';
-      ctx.fillText(`SET:${this.formatSpeed(targetSpd, speedUnits)} (T:TRIM)`, leftX + 10, topY + 54);
-    } else {
-      ctx.font = '700 10px ui-monospace, monospace';
-      ctx.fillStyle = '#bfce72';
-      ctx.fillText(getWingSpecs(racer).name, leftX + 10, topY + 54);
-    }
-
-    // Wind vector arrow relative to pilot heading
-    const wind = getWindAt(level, racer.z);
+    const wing = getWingSpecs(racer);
+    // Wind vector arrow relative to pilot heading (with live altitude gradient & gusts)
+    const wind = getWindAt(level, racer.z, racer.y, elapsedTime);
     const windSpd = Math.hypot(wind.wx, wind.wz);
     const windWorldYaw = Math.atan2(-wind.wx, -wind.wz);
     const windRelAngle = normalizeAngle(racer.yaw - windWorldYaw);
 
+    // Headwind component (>0 = headwind, <0 = tailwind)
+    const fx = -Math.sin(racer.yaw);
+    const fz = -Math.cos(racer.yaw);
+    const headwind = -(wind.wx * fx + wind.wz * fz);
+
+    // Compute optimal headwind Speed-to-Fly from polar when gliding into a noticeable headwind
+    let stfCue = '';
+    if (flying && headwind > 4.5 && racer.vy < -0.5 && !racer.activeThermal) {
+      let bestV = wing.trimSpeed;
+      let bestLd = -Infinity;
+      const topV = wing.trimSpeed + wing.maxDiveBoost;
+      for (let v = wing.trimSpeed; v <= topV; v += 1) {
+        const gsTest = v - headwind;
+        if (gsTest <= 0.5) continue;
+        const ldTest = gsTest / Math.max(0.2, getPolarSink(wing, v));
+        if (ldTest > bestLd) {
+          bestLd = ldTest;
+          bestV = v;
+        }
+      }
+      if (bestV > airspeed + 2.5) {
+        const diveKey = invertedPitch ? '↑' : '↓';
+        stfCue = `STF ${this.formatSpeed(bestV, speedUnits)} (${diveKey} DIVE)`;
+      }
+    }
+
+    // Set Speed target readout or STF headwind cue
+    ctx.font = '700 10px ui-monospace, monospace';
+    if (stfCue) {
+      ctx.fillStyle = '#bfce72';
+      ctx.fillText(stfCue, leftX + 10, topY + 55);
+    } else if (controlMode === 'set' && flying) {
+      const targetSpd = wing.trimSpeed + racer.setBoost;
+      ctx.fillStyle = '#67b6bd';
+      ctx.fillText(`SET:${this.formatSpeed(targetSpd, speedUnits)} (T:TRIM)`, leftX + 10, topY + 55);
+    } else {
+      ctx.fillStyle = '#bfce72';
+      ctx.fillText(wing.name, leftX + 10, topY + 55);
+    }
+
+    // Live ground glide ratio (L/D)
+    const ldText = !flying
+      ? 'L/D --'
+      : racer.vy >= -0.25
+        ? 'L/D CLIMB'
+        : `L/D ${Math.min(99, groundspeed / -racer.vy).toFixed(1)}`;
+    ctx.fillStyle = !flying ? '#9f9f9f' : racer.vy >= -0.25 ? '#94e089' : '#e6dfd3';
+    ctx.fillText(ldText, leftX + 10, topY + 72);
+
     ctx.font = '700 11px ui-monospace, monospace';
     ctx.fillStyle = '#67b6bd';
-    ctx.fillText(`WND ${this.formatSpeed(windSpd, speedUnits)}`, leftX + 10, topY + 80);
+    ctx.fillText(`WND ${this.formatSpeed(windSpd, speedUnits)}`, leftX + 10, topY + 95);
 
     // Wind direction dial
-    const dialX = leftX + 114;
-    const dialY = topY + 75;
+    const dialX = leftX + 132;
+    const dialY = topY + 86;
     ctx.strokeStyle = 'rgba(103, 182, 189, 0.5)';
     ctx.beginPath();
-    ctx.arc(dialX, dialY, 13, 0, Math.PI * 2);
+    ctx.arc(dialX, dialY, 14, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.save();
@@ -308,10 +363,10 @@ export class FlightHud {
     ctx.strokeStyle = '#67b6bd';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, 8);
-    ctx.lineTo(0, -8);
+    ctx.moveTo(0, 9);
+    ctx.lineTo(0, -9);
     ctx.lineTo(-4, -3);
-    ctx.moveTo(0, -8);
+    ctx.moveTo(0, -9);
     ctx.lineTo(4, -3);
     ctx.stroke();
     ctx.restore();
