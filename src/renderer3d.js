@@ -1806,11 +1806,16 @@ export class Renderer3D {
             )
           : th.bottomY + (th.topY - th.bottomY) * th.birdAlt;
 
+        const minBirdClearance = level.realSite ? 45 : 22;
         for (const m of bv.members) {
           const ang = elapsed * (level.realSite ? 0.72 : 1.15) + th.birdPhase + m.phaseOff;
           const r = baseR * m.radMult;
-          const by = baseY + m.altOff + Math.sin(elapsed * 0.9 + th.birdPhase + m.phaseOff) * 8;
-          m.bird.position.set(th.x + Math.cos(ang) * r, by, th.z + Math.sin(ang) * r);
+          const bx = th.x + Math.cos(ang) * r;
+          const bz = th.z + Math.sin(ang) * r;
+          const groundAtBird = sampleTerrainHeight(bx, bz, level);
+          const rawY = baseY + m.altOff + Math.sin(elapsed * 0.9 + th.birdPhase + m.phaseOff) * 8;
+          const by = Math.min(th.topY - 12, Math.max(groundAtBird + minBirdClearance, rawY));
+          m.bird.position.set(bx, by, bz);
           m.bird.rotation.y = -ang;
           m.bird.rotation.z = 0.35; // Banked into circle
           const flap = Math.sin(elapsed * 4.2 + th.birdPhase + m.phaseOff) * 0.22;
