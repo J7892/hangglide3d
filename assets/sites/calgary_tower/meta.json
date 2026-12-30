@@ -7,16 +7,16 @@
   "tileGrid": 4,
   "tx0": 1498,
   "ty0": 2739,
-  "minElevM": 991.4,
-  "maxElevM": 1171.0,
+  "minElevM": 971.0,
+  "maxElevM": 1204.0,
   "worldSpan": 10860.0,
-  "worldMaxH": 158.8,
+  "worldMaxH": 267.9,
   "speedScale": 0.45,
   "hasBuildings": true,
   "landmark": {
     "type": "calgary_tower",
     "x": 1170.2,
-    "y": 50.6,
+    "y": 89.7,
     "z": -286.5,
     "scale": 0.884
   },
@@ -31,9 +31,9 @@
     "lon": -114.06309,
     "x": 1170.2,
     "z": -286.5,
-    "elevM": 1239.6,
-    "y": 219.4,
-    "baseY": 50.6,
+    "elevM": 1240.0,
+    "y": 258.5,
+    "baseY": 89.7,
     "yaw": -2.0065
   },
   "turnPylon": {
@@ -42,8 +42,8 @@
     "lon": -114.0125,
     "x": 4295.7,
     "z": 1168.5,
-    "elevM": 1036.9,
-    "y": 40.2
+    "elevM": 1037.0,
+    "y": 75.9
   },
   "turnPylon2": {
     "name": "McHugh Bluff TP2",
@@ -51,8 +51,8 @@
     "lon": -114.068,
     "x": 866.9,
     "z": -2664.2,
-    "elevM": 1083.9,
-    "y": 81.8
+    "elevM": 1085.0,
+    "y": 131.1
   },
   "finishPylon": {
     "name": "Fort Calgary Park LZ",
@@ -60,8 +60,8 @@
     "lon": -114.0438,
     "x": 2362.0,
     "z": -374.0,
-    "elevM": 1043.2,
-    "y": 45.8
+    "elevM": 1043.0,
+    "y": 82.8
   },
   "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
 }
