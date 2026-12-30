@@ -212,6 +212,19 @@ function checkLandmarkCollision(racer, lm) {
     return r <= rad + pad ? 'CRASHED INTO STATUE OF LIBERTY!' : null;
   }
 
+  if (lm.type === 'rogers_centre') {
+    const s = lm.scale || 0.884;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 88) return null;
+    let rad = 105 * s;
+    if (h > 46) {
+      // Ellipsoidal dome cap tapering from 101m at h=46 to 0m at h=87
+      const t = Math.min(1, (h - 46) / 41);
+      rad = 101 * Math.sqrt(Math.max(0, 1 - t * t)) * s;
+    }
+    return r <= rad + pad ? 'CRASHED INTO ROGERS CENTRE!' : null;
+  }
+
   return null;
 }
 

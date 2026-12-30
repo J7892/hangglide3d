@@ -66,5 +66,14 @@
     "elevM": 76.5,
     "y": 7.4
   },
-  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap",
+  "extraLandmarks": [
+    {
+      "type": "rogers_centre",
+      "x": 1410.1,
+      "y": 23.3,
+      "z": 254.1,
+      "scale": 0.884
+    }
+  ]
 }
