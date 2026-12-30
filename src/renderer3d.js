@@ -1217,7 +1217,7 @@ export class Renderer3D {
 
       this.worldGroup.add(tower);
     } else if (lm.type === 'rogers_centre') {
-      // Iconic Rogers Centre / SkyDome right beside the CN Tower (205m diameter, 86m dome peak)
+      // Iconic Rogers Centre / SkyDome with OPEN retractable roof & baseball diamond right beside the CN Tower!
       const s = lm.scale || 0.884;
       const dome = new THREE.Group();
       dome.position.set(lm.x, lm.y, lm.z);
@@ -1226,6 +1226,7 @@ export class Renderer3D {
         color: 0xcfd3d9,
         roughness: 0.82,
         metalness: 0.05,
+        side: THREE.DoubleSide,
       });
       const ribMat = new THREE.MeshStandardMaterial({
         color: 0xb6bcc6,
@@ -1239,10 +1240,27 @@ export class Renderer3D {
         roughness: 0.2,
         metalness: 0.72,
       });
+      const bowlMat = new THREE.MeshStandardMaterial({
+        color: 0x2a568a, // Blue Jays stadium seating tiers
+        roughness: 0.88,
+        metalness: 0.04,
+        side: THREE.BackSide,
+      });
+      const turfMat = new THREE.MeshStandardMaterial({
+        color: 0x1f9c4e, // Vibrant baseball turf
+        roughness: 0.9,
+        metalness: 0.0,
+      });
+      const dirtMat = new THREE.MeshStandardMaterial({
+        color: 0xc49562, // Warning track & infield dirt
+        roughness: 0.95,
+        metalness: 0.0,
+      });
       const roofMat = new THREE.MeshStandardMaterial({
-        color: 0xf0f3f7,
-        roughness: 0.58,
+        color: 0xf2f5f9,
+        roughness: 0.55,
         metalness: 0.08,
+        side: THREE.DoubleSide,
       });
       const seamMat = new THREE.MeshStandardMaterial({
         color: 0x626c7a,
@@ -1250,62 +1268,98 @@ export class Renderer3D {
         metalness: 0.25,
       });
 
-      // 1) Main circular concrete stadium drum (0 -> 44m, radius 102m)
+      // 1) Hollow open-top circular concrete stadium drum (0 -> 44m, radius 102m)
       const drum = new THREE.Mesh(
-        new THREE.CylinderGeometry(102 * s, 105 * s, 44 * s, 32),
+        new THREE.CylinderGeometry(102 * s, 105 * s, 44 * s, 32, 1, true),
         concreteMat
       );
       drum.position.y = 22 * s;
       dome.add(drum);
 
+      // Solid top concourse rim ring (r = 86..105m at y = 44m)
+      const topRim = new THREE.Mesh(new THREE.RingGeometry(86 * s, 105 * s, 32), ribMat);
+      topRim.rotation.x = -Math.PI / 2;
+      topRim.position.y = 44 * s;
+      dome.add(topRim);
+
       // Wraparound glass concourse atrium band (20 -> 30m)
       const concourse = new THREE.Mesh(
-        new THREE.CylinderGeometry(103.5 * s, 103.5 * s, 9.5 * s, 32),
+        new THREE.CylinderGeometry(103.5 * s, 103.5 * s, 9.5 * s, 32, 1, true),
         glassMat
       );
       concourse.position.y = 25 * s;
       dome.add(concourse);
 
-      // Roof track rim ring (43 -> 48m)
-      const trackRing = new THREE.Mesh(
-        new THREE.CylinderGeometry(105 * s, 103 * s, 5 * s, 32),
-        ribMat
-      );
-      trackRing.position.y = 45.5 * s;
-      dome.add(trackRing);
-
       // 20 vertical exterior structural concrete buttress ribs
       for (let i = 0; i < 20; i++) {
         const ang = (i * Math.PI * 2) / 20;
-        const rib = new THREE.Mesh(new THREE.BoxGeometry(4.2 * s, 46 * s, 9 * s), ribMat);
-        rib.position.set(Math.sin(ang) * 102 * s, 23 * s, Math.cos(ang) * 102 * s);
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(4.2 * s, 45 * s, 9 * s), ribMat);
+        rib.position.set(Math.sin(ang) * 102 * s, 22.5 * s, Math.cos(ang) * 102 * s);
         rib.rotation.y = ang;
         dome.add(rib);
       }
 
-      // 2) Integrated North Outfield Hotel wing (Marriott City Centre)
-      const hotel = new THREE.Mesh(new THREE.BoxGeometry(84 * s, 45 * s, 24 * s), glassMat);
-      hotel.position.set(0, 22.5 * s, -94 * s);
+      // 2) Interior sloped blue seating bowl (visible from the CN Tower!)
+      const seatingBowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(86 * s, 66 * s, 37 * s, 32, 1, true),
+        bowlMat
+      );
+      seatingBowl.position.y = 25.5 * s;
+      dome.add(seatingBowl);
+
+      // 3) Baseball field: dirt warning track, lush green turf & infield diamond
+      const warningTrack = new THREE.Mesh(new THREE.CircleGeometry(66 * s, 32), dirtMat);
+      warningTrack.rotation.x = -Math.PI / 2;
+      warningTrack.position.y = 7.2 * s;
+      dome.add(warningTrack);
+
+      const turf = new THREE.Mesh(new THREE.CircleGeometry(61 * s, 32), turfMat);
+      turf.rotation.x = -Math.PI / 2;
+      turf.position.y = 7.6 * s;
+      dome.add(turf);
+
+      const diamond = new THREE.Mesh(new THREE.PlaneGeometry(28 * s, 28 * s), dirtMat);
+      diamond.rotation.x = -Math.PI / 2;
+      diamond.rotation.z = Math.PI / 4;
+      diamond.position.set(0, 8.0 * s, 26 * s);
+      dome.add(diamond);
+
+      const infieldGrass = new THREE.Mesh(new THREE.PlaneGeometry(18 * s, 18 * s), turfMat);
+      infieldGrass.rotation.x = -Math.PI / 2;
+      infieldGrass.rotation.z = Math.PI / 4;
+      infieldGrass.position.set(0, 8.3 * s, 25 * s);
+      dome.add(infieldGrass);
+
+      // 4) Integrated North Outfield Hotel wing (Marriott City Centre)
+      const hotel = new THREE.Mesh(new THREE.BoxGeometry(84 * s, 44 * s, 22 * s), glassMat);
+      hotel.position.set(0, 22 * s, -92 * s);
       dome.add(hotel);
 
-      // 3) Iconic white retractable dome roof (46 -> 86m)
-      const roofGeo = new THREE.SphereGeometry(101 * s, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.48);
-      const roof = new THREE.Mesh(roofGeo, roofMat);
-      roof.scale.set(1, 0.42, 1);
-      roof.position.y = 45 * s;
-      dome.add(roof);
+      // 5) Retracted white dome roof panels stacked over the north end (-Z), leaving the bowl wide open!
+      const openRoofGeo = new THREE.CylinderGeometry(
+        96 * s,
+        96 * s,
+        56 * s,
+        28,
+        1,
+        false,
+        -Math.PI * 0.44,
+        Math.PI * 0.88
+      );
+      openRoofGeo.rotateX(Math.PI / 2);
+      const openRoof = new THREE.Mesh(openRoofGeo, roofMat);
+      openRoof.scale.set(1, 0.44, 1);
+      openRoof.position.set(0, 44 * s, -62 * s);
+      dome.add(openRoof);
 
-      // Telescoping retractable panel seam ribs across the white dome
-      for (const zOff of [-34, 0, 34]) {
-        const chordR = Math.sqrt(Math.max(100, 101 * 101 - zOff * zOff)) * s;
-        const arch = new THREE.Mesh(
-          new THREE.TorusGeometry(chordR, 1.45 * s, 8, 28, Math.PI),
-          seamMat
-        );
-        arch.position.set(0, 45.8 * s, zOff * s);
-        arch.scale.set(1, 0.42, 1);
-        dome.add(arch);
-      }
+      // Front arched lip seam on the retracted white roof
+      const lipArch = new THREE.Mesh(
+        new THREE.TorusGeometry(96 * s, 1.8 * s, 8, 28, Math.PI),
+        seamMat
+      );
+      lipArch.position.set(0, 44.5 * s, -34 * s);
+      lipArch.scale.set(1, 0.44, 1);
+      dome.add(lipArch);
 
       this.worldGroup.add(dome);
     }

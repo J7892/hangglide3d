@@ -215,14 +215,18 @@ function checkLandmarkCollision(racer, lm) {
   if (lm.type === 'rogers_centre') {
     const s = lm.scale || 0.884;
     const h = (racer.y - lm.y) / s;
-    if (h < -2 || h > 88) return null;
-    let rad = 105 * s;
-    if (h > 46) {
-      // Ellipsoidal dome cap tapering from 101m at h=46 to 0m at h=87
-      const t = Math.min(1, (h - 46) / 41);
-      rad = 101 * Math.sqrt(Math.max(0, 1 - t * t)) * s;
+    if (h < -2 || h > 88 || r > 106 * s + pad) return null;
+    // Retracted white roof shell stacked on the north end (dz in [-92s, -34s])
+    if (dz <= -34 * s + pad && dz >= -94 * s - pad && h > 44) {
+      const t = Math.min(1, (h - 44) / 42);
+      const halfW = 96 * Math.sqrt(Math.max(0, 1 - t * t)) * s;
+      if (Math.abs(dx) <= halfW + pad) return 'CRASHED INTO ROGERS CENTRE!';
     }
-    return r <= rad + pad ? 'CRASHED INTO ROGERS CENTRE!' : null;
+    // Open bowl: outer stadium wall (r >= 76s) or field floor (h <= 9)
+    if (h <= 46 && (r >= 76 * s - pad || h <= 9)) {
+      return 'CRASHED INTO ROGERS CENTRE!';
+    }
+    return null;
   }
 
   return null;
