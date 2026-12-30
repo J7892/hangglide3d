@@ -247,15 +247,48 @@ let bannerMsg = '';
 let bannerTimer = 0;
 let netSyncTimer = 0;
 
-// Summary & 2P Turn state
+// Summary & 2P Turn / Network Match state
 let summaryTitle = '';
 let summaryReason = '';
 let summaryTone = 'accent';
 let turnPlayer = 1;
 let p1TurnTime = null;
 let p2TurnTime = null;
+let p1TurnDist = 0;
+let p2TurnDist = 0;
 let matchWinnerText = '';
 let raceWinner = 0;
+let matchWins = [0, 0]; // [host/P1 wins, guest/P2 wins] across a series
+let netResult = null; // Unified Network 2P result packet
+
+function isNetGuest() {
+  return gameMode === 'net_2p' && netManager.role === 'guest' && netManager.isConnected();
+}
+
+function formatNetResultForLocal(res) {
+  const myNum = netManager.role === 'guest' ? 2 : 1;
+  const oppNum = myNum === 1 ? 2 : 1;
+  const byDist = res.finishTime == null;
+  let title = 'TIE MATCH!';
+  let tone = 'accent';
+  if (res.winner === myNum) {
+    title = byDist ? 'YOU WIN BY DISTANCE!' : 'YOU WIN!';
+    tone = 'good';
+  } else if (res.winner === oppNum) {
+    title = byDist ? 'YOU LOSE BY DISTANCE' : 'YOU LOSE!';
+    tone = 'warn';
+  }
+  const myDist = myNum === 1 ? res.p1Dist : res.p2Dist;
+  const oppDist = myNum === 1 ? res.p2Dist : res.p1Dist;
+  const myWins = Array.isArray(res.wins) ? res.wins[myNum - 1] : matchWins[myNum - 1];
+  const oppWins = Array.isArray(res.wins) ? res.wins[oppNum - 1] : matchWins[oppNum - 1];
+  const note = byDist
+    ? `YOU: ${formatDistance(myDist)} · OPPONENT: ${formatDistance(oppDist)}`
+    : res.winner === myNum
+      ? `YOU FINISHED IN ${formatTime(res.finishTime)}`
+      : `OPPONENT FINISHED IN ${formatTime(res.finishTime)}`;
+  return { title, tone, note, myWins, oppWins, byDist };
+}
 
 function getDifficulty() {
   return DIFFICULTIES[selectedDiffIdx % DIFFICULTIES.length];
@@ -895,7 +928,30 @@ function renderOverlay() {
         : nextSpec.course.label
       : '';
 
-    if (gameMode === 'net_2p' || gameMode === '1p_pilot') {
+    if (gameMode === 'net_2p') {
+      const view = netResult
+        ? formatNetResultForLocal(netResult)
+        : { title: matchWinnerText || 'RACE COMPLETE', tone: 'accent', note: summaryReason, myWins: matchWins[0], oppWins: matchWins[1], byDist: false };
+      overlayTitle.textContent = view.title;
+      addStat(view.note, view.tone);
+      if (!view.byDist) {
+        addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'good');
+      }
+      addStat(`SERIES SCORE: YOU ${view.myWins} — OPPONENT ${view.oppWins}`, 'accent');
+      if (isNetGuest()) {
+        addStat('WAITING FOR HOST...', 'accent');
+      } else if (!isSeries) {
+        addCta('RACE AGAIN (SPACE)', startNewGame);
+      } else {
+        addStat(
+          finishingSeries
+            ? `FINISHING ${activeSeries.label} SERIES...`
+            : `NEXT RACE ${level.id + 1}: ${nextName} (AUTO IN 8S)`,
+          'accent'
+        );
+        addCta('CONTINUE (SPACE)', startNextLevel);
+      }
+    } else if (gameMode === '1p_pilot') {
       overlayTitle.textContent = matchWinnerText;
       addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'good');
       if (summaryReason) addStat(summaryReason, 'accent');
@@ -905,14 +961,15 @@ function renderOverlay() {
         addStat(
           finishingSeries
             ? `FINISHING ${activeSeries.label} SERIES...`
-            : `PREPARING RACE ${level.id + 1}: ${nextName}...`,
+            : `NEXT RACE ${level.id + 1}: ${nextName} (AUTO IN 8S)`,
           'accent'
         );
+        addCta('CONTINUE (SPACE)', startNextLevel);
       }
     } else if (gameMode === '2p_turn') {
       overlayTitle.textContent = matchWinnerText;
-      addStat(`P1 TIME: ${formatTime(p1TurnTime)}`, 'accent');
-      addStat(`P2 TIME: ${formatTime(p2TurnTime)}`, 'good');
+      addStat(`P1: ${formatTime(p1TurnTime)} (${formatDistance(p1TurnDist)})`, 'accent');
+      addStat(`P2: ${formatTime(p2TurnTime)} (${formatDistance(p2TurnDist)})`, 'good');
       addCta('PLAY AGAIN (SPACE)', startNewGame);
     } else {
       overlayTitle.textContent = !isSeries
@@ -928,16 +985,33 @@ function renderOverlay() {
       } else {
         const nextMsg = finishingSeries
           ? `FINISHING ${activeSeries.label} SERIES...`
-          : `PREPARING RACE ${level.id + 1}: ${nextName}...`;
+          : `NEXT RACE ${level.id + 1}: ${nextName} (AUTO IN 8S)`;
         addStat(nextMsg, 'accent');
+        addCta('CONTINUE (SPACE)', startNextLevel);
       }
     }
   } else if (state === 'victory') {
     const activeSeries = getActiveSeries();
-    overlayTitle.textContent = 'CHAMPION!';
-    addStat(`${activeSeries.label} XC SERIES COMPLETE!`, 'good');
-    addStat(`TOTAL TIME: ${formatTime(elapsedTime)}`, 'accent');
-    addCta('PLAY AGAIN (SPACE)', startNewGame);
+    if (gameMode === 'net_2p') {
+      const myIdx = netManager.role === 'guest' ? 1 : 0;
+      const oppIdx = 1 - myIdx;
+      const myW = matchWins[myIdx];
+      const oppW = matchWins[oppIdx];
+      overlayTitle.textContent =
+        myW > oppW ? 'YOU WIN THE SERIES!' : oppW > myW ? 'OPPONENT WINS THE SERIES' : 'SERIES TIED!';
+      addStat(`${activeSeries.label} XC SERIES COMPLETE!`, myW >= oppW ? 'good' : 'warn');
+      addStat(`FINAL SCORE: YOU ${myW} — OPPONENT ${oppW}`, 'accent');
+      if (isNetGuest()) {
+        addStat('WAITING FOR HOST...', 'accent');
+      } else {
+        addCta('RACE AGAIN (SPACE)', startNewGame);
+      }
+    } else {
+      overlayTitle.textContent = 'CHAMPION!';
+      addStat(`${activeSeries.label} XC SERIES COMPLETE!`, 'good');
+      addStat(`TOTAL TIME: ${formatTime(elapsedTime)}`, 'accent');
+      addCta('PLAY AGAIN (SPACE)', startNewGame);
+    }
   } else if (state === 'game_over') {
     overlayTitle.textContent = 'GAME OVER';
     addStat(`ELAPSED TIME: ${formatTime(elapsedTime)}`, 'warn');
@@ -1052,6 +1126,7 @@ async function loadLevelAndRebuild() {
 
 async function startNewGame() {
   sidAudio.ensureContext();
+  if (isNetGuest()) return;
   sidAudio.stopTitleMusic();
   gameMode = GAME_MODES[selectedModeIdx % GAME_MODES.length].id;
 
@@ -1074,7 +1149,11 @@ async function startNewGame() {
   turnPlayer = 1;
   p1TurnTime = null;
   p2TurnTime = null;
+  p1TurnDist = 0;
+  p2TurnDist = 0;
   matchWinnerText = '';
+  netResult = null;
+  matchWins = [0, 0];
   if (getCourse().isRandom) {
     currentRandomSeed = Math.floor(Math.random() * 1e9);
   }
@@ -1117,7 +1196,7 @@ async function startNewGame() {
 let loadingNextLevel = false;
 
 async function startNextLevel() {
-  if (loadingNextLevel) return;
+  if (loadingNextLevel || isNetGuest()) return;
   levelIndex += 1;
   const targetCount = getActiveSeries().count;
   if (Number.isFinite(targetCount) && levelIndex >= targetCount) {
@@ -1125,7 +1204,7 @@ async function startNextLevel() {
     stateTimer = 0;
     sidAudio.updateWindRush(0, false);
     if (gameMode === 'net_2p' && netManager.role === 'host') {
-      netManager.send({ t: 'victory' });
+      netManager.send({ t: 'victory', wins: [...matchWins] });
     }
     renderOverlay();
     return;
@@ -1572,15 +1651,14 @@ function handleFlightOutcomes(localStatus) {
   }
 
   if (gameMode === 'net_2p') {
+    const myNum = netManager.role === 'guest' ? 2 : 1;
     if (!raceWinner) {
       if (glider.finished) {
         raceWinner = 1;
-        matchWinnerText = 'PLAYER 1 WINS!';
-        showBanner('P1 FINISHED! LAND SAFELY', 3.0);
+        showBanner(myNum === 1 ? 'YOU FINISHED FIRST! LAND SAFELY' : 'OTHER PILOT FINISHED FIRST!', 3.2);
       } else if (racer2.finished) {
         raceWinner = 2;
-        matchWinnerText = 'PLAYER 2 WINS!';
-        showBanner('P2 FINISHED! LAND SAFELY', 3.0);
+        showBanner(myNum === 2 ? 'YOU FINISHED FIRST! LAND SAFELY' : 'OTHER PILOT FINISHED FIRST!', 3.2);
       }
     }
 
@@ -1588,20 +1666,35 @@ function handleFlightOutcomes(localStatus) {
     const p2Done = racer2.state === 'crashed' || racer2.state === 'landed';
 
     if (netManager.role === 'host') {
-      if (raceWinner && ((raceWinner === 1 && p1Done) || (raceWinner === 2 && p2Done))) {
-        netManager.send({ t: 'win', winner: matchWinnerText });
+      const winnerDone = raceWinner && ((raceWinner === 1 && p1Done) || (raceWinner === 2 && p2Done));
+      const bothDnf = p1Done && p2Done && !raceWinner;
+      if (winnerDone || bothDnf) {
+        const p1Dist = Math.round(glider.maxReachDist);
+        const p2Dist = Math.round(racer2.maxReachDist);
+        let winner = raceWinner;
+        let finishTime = null;
+        if (winner === 1) finishTime = glider.finishTime ?? elapsedTime;
+        else if (winner === 2) finishTime = racer2.finishTime ?? elapsedTime;
+        else if (p1Dist > p2Dist) winner = 1;
+        else if (p2Dist > p1Dist) winner = 2;
+        else winner = 0;
+
+        if (winner === 1) matchWins[0] += 1;
+        else if (winner === 2) matchWins[1] += 1;
+
+        netResult = {
+          winner,
+          finishTime,
+          p1Dist,
+          p2Dist,
+          p1State: glider.state,
+          p2State: racer2.state,
+          wins: [...matchWins],
+        };
+        netManager.send({ t: 'result', ...netResult });
+        if (winner === 1) sidAudio.playGoalFanfare();
         state = 'level_clear';
         stateTimer = 0;
-        sidAudio.updateWindRush(0, false);
-        renderOverlay();
-        return;
-      }
-      if (p1Done && p2Done && !raceWinner) {
-        summaryTitle = 'FLIGHT OVER';
-        summaryReason = `P1: ${glider.state.toUpperCase()} · P2: ${racer2.state.toUpperCase()}`;
-        summaryTone = 'accent';
-        netManager.send({ t: 'summary', title: summaryTitle, reason: summaryReason });
-        state = 'flight_summary';
         sidAudio.updateWindRush(0, false);
         renderOverlay();
         return;
@@ -1621,6 +1714,7 @@ function handleFlightOutcomes(localStatus) {
       sidAudio.updateWindRush(0, false);
       if (turnPlayer === 1) {
         p1TurnTime = lr.finished ? lr.finishTime : null;
+        p1TurnDist = Math.round(lr.maxReachDist);
         summaryReason = lr.finished
           ? localStatus === 'landed'
             ? 'COURSE COMPLETED!'
@@ -1630,8 +1724,12 @@ function handleFlightOutcomes(localStatus) {
         renderOverlay();
       } else {
         p2TurnTime = lr.finished ? lr.finishTime : null;
-        if (p1TurnTime == null && p2TurnTime == null) matchWinnerText = 'NO FINISHER!';
-        else if (p2TurnTime == null) matchWinnerText = 'PLAYER 1 WINS!';
+        p2TurnDist = Math.round(lr.maxReachDist);
+        if (p1TurnTime == null && p2TurnTime == null) {
+          if (p1TurnDist > p2TurnDist) matchWinnerText = 'PLAYER 1 WINS BY DISTANCE!';
+          else if (p2TurnDist > p1TurnDist) matchWinnerText = 'PLAYER 2 WINS BY DISTANCE!';
+          else matchWinnerText = 'TIE DISTANCE!';
+        } else if (p2TurnTime == null) matchWinnerText = 'PLAYER 1 WINS!';
         else if (p1TurnTime == null) matchWinnerText = 'PLAYER 2 WINS!';
         else if (p1TurnTime < p2TurnTime) matchWinnerText = 'PLAYER 1 WINS!';
         else if (p2TurnTime < p1TurnTime) matchWinnerText = 'PLAYER 2 WINS!';
@@ -1863,6 +1961,8 @@ function updatePlaying(dt) {
         leg: lr.leg,
         st: lr.state,
         fin: lr.finished,
+        ft: lr.finishTime,
+        d: lr.maxReachDist,
       };
       if (netManager.role === 'host') {
         netManager.send({ t: 'state', et: elapsedTime, p1: pack, th: level.thermals, dd: level.dustDevils });
@@ -1917,6 +2017,8 @@ function applyNetRacer(target, data) {
   target.leg = data.leg || 'out';
   target.state = data.st || 'flying';
   target.finished = Boolean(data.fin);
+  if (typeof data.ft === 'number') target.finishTime = data.ft;
+  if (typeof data.d === 'number') target.maxReachDist = Math.max(target.maxReachDist || 0, data.d);
 }
 
 netManager.onMessage = async (msg) => {
@@ -1936,6 +2038,8 @@ netManager.onMessage = async (msg) => {
       if (rIdx >= 0) selectedRouteIdx = rIdx;
     }
     levelIndex = msg.lvl || 0;
+    netResult = null;
+    if (levelIndex === 0) matchWins = [0, 0];
     const spec = resolveStageSpec(levelIndex);
     let realSiteData = null;
     if (spec.course.realSiteId) {
@@ -2010,18 +2114,21 @@ netManager.onMessage = async (msg) => {
     if (Array.isArray(msg.dd)) level.dustDevils = msg.dd;
   } else if (msg.t === 'p2' && netManager.role === 'host') {
     applyNetRacer(racer2, msg);
-  } else if (msg.t === 'win') {
-    matchWinnerText = msg.winner;
-    sidAudio.playGoalFanfare();
+  } else if (msg.t === 'result') {
+    netResult = msg;
+    if (Array.isArray(msg.wins) && msg.wins.length === 2) {
+      matchWins = [msg.wins[0], msg.wins[1]];
+    }
+    const myNum = netManager.role === 'guest' ? 2 : 1;
+    if (msg.winner === myNum) sidAudio.playGoalFanfare();
     state = 'level_clear';
     stateTimer = 0;
-    renderOverlay();
-  } else if (msg.t === 'summary') {
-    summaryTitle = msg.title || 'FLIGHT OVER';
-    summaryReason = msg.reason || '';
-    state = 'flight_summary';
+    sidAudio.updateWindRush(0, false);
     renderOverlay();
   } else if (msg.t === 'victory') {
+    if (Array.isArray(msg.wins) && msg.wins.length === 2) {
+      matchWins = [msg.wins[0], msg.wins[1]];
+    }
     state = 'victory';
     renderOverlay();
   }
@@ -2120,7 +2227,9 @@ window.addEventListener('keydown', (e) => {
       state === 'victory' ||
       (state === 'level_clear' && (gameMode === '2p_turn' || level.singleCourse))
     ) {
-      startNewGame();
+      if (!isNetGuest()) startNewGame();
+    } else if (state === 'level_clear' && !level.singleCourse && gameMode !== '2p_turn') {
+      if (!isNetGuest()) startNextLevel();
     } else if (state === 'flight_summary') {
       continueAfterSummary();
     } else if (state === 'turn_handoff') {
@@ -2410,7 +2519,9 @@ if (touchAction) {
       state === 'victory' ||
       (state === 'level_clear' && (gameMode === '2p_turn' || level.singleCourse))
     ) {
-      startNewGame();
+      if (!isNetGuest()) startNewGame();
+    } else if (state === 'level_clear' && !level.singleCourse && gameMode !== '2p_turn') {
+      if (!isNetGuest()) startNextLevel();
     }
   });
 }
@@ -2489,7 +2600,9 @@ function handleGamepadActions(gp) {
       state === 'victory' ||
       (state === 'level_clear' && (gameMode === '2p_turn' || level.singleCourse))
     ) {
-      startNewGame();
+      if (!isNetGuest()) startNewGame();
+    } else if (state === 'level_clear' && !level.singleCourse && gameMode !== '2p_turn') {
+      if (!isNetGuest()) startNextLevel();
     } else if (state === 'flight_summary') {
       continueAfterSummary();
     } else if (state === 'turn_handoff') {
@@ -2527,9 +2640,9 @@ function loop(now) {
       }
     } else if (state === 'level_clear' && gameMode !== '2p_turn' && !level.singleCourse) {
       elapsed += dt;
-      if (!(gameMode === 'net_2p' && netManager.role === 'guest')) {
+      if (!isNetGuest()) {
         stateTimer += dt;
-        if (stateTimer >= 2.6) startNextLevel();
+        if (stateTimer >= 8.0) startNextLevel();
       }
     } else {
       elapsed += dt;
