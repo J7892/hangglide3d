@@ -388,21 +388,29 @@ export class Renderer3D {
     // Real-world DEM terrain draped with satellite aerial imagery
     if (level.realSite) {
       const span = level.realSite.worldSpan;
-      const segs = span > 25000 ? 280 : 220;
+      const segs = span > 25000 ? 320 : 256;
       const geo = new THREE.PlaneGeometry(span, span, segs, segs);
       geo.rotateX(-Math.PI / 2);
 
+      // Sample raw DEM cleanly, then lock physics collision to the exact rendered triangle mesh
+      delete level.realSite.meshGrid;
+      delete level.realSite.meshSize;
+
       const pos = geo.attributes.position;
+      const meshGrid = new Float32Array(pos.count);
       const hasWaterPlane = typeof level.realSite.meta?.waterPlaneY === 'number';
       const waterCutY = (level.realSite.meta?.waterY ?? 0) + 0.35;
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i);
         const vz = pos.getZ(i);
-        let vy = sampleTerrainHeight(vx, vz, level);
+        const rawY = sampleTerrainHeight(vx, vz, level);
+        meshGrid[i] = rawY;
         // Depress submerged lake/harbour vertices well below the 3D water plane to eliminate Z-fighting
-        if (hasWaterPlane && vy <= waterCutY) vy -= 6.0;
+        const vy = hasWaterPlane && rawY <= waterCutY ? rawY - 6.0 : rawY;
         pos.setY(i, vy);
       }
+      level.realSite.meshGrid = meshGrid;
+      level.realSite.meshSize = segs + 1;
       geo.computeVertexNormals();
 
       const satTex = this.textureLoader.load(level.realSite.satelliteUrl);

@@ -629,7 +629,27 @@ export function isPointOverWater(level, x, z, margin = 0) {
  * Deterministic 3D heightfield for the valley/desert/alpine terrain, launch cliff, lakes, mountains & canyon walls.
  */
 export function sampleTerrainHeight(x, z, level) {
-  // Real-world DEM heightmap (bilinear interpolation)
+  // Real-world DEM heightmap: when meshGrid is built, use exact barycentric triangle interpolation
+  // matching Three.js PlaneGeometry so collision height matches the rendered 3D mountains 1:1.
+  if (level?.realSite?.meshGrid && level.realSite.meshSize) {
+    const { meshGrid, meshSize, worldSpan } = level.realSite;
+    const u = Math.max(0, Math.min(meshSize - 1.0001, (x / worldSpan + 0.5) * (meshSize - 1)));
+    const v = Math.max(0, Math.min(meshSize - 1.0001, (z / worldSpan + 0.5) * (meshSize - 1)));
+    const x0 = Math.floor(u);
+    const y0 = Math.floor(v);
+    const fx = u - x0;
+    const fy = v - y0;
+    const i00 = y0 * meshSize + x0;
+    const h00 = meshGrid[i00];
+    const h10 = meshGrid[i00 + 1];
+    const h01 = meshGrid[i00 + meshSize];
+    const h11 = meshGrid[i00 + meshSize + 1];
+    // Three.js PlaneGeometry splits each quad along (x0+1, y0) -- (x0, y0+1)
+    if (fx + fy <= 1) {
+      return h00 + (h10 - h00) * fx + (h01 - h00) * fy;
+    }
+    return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fy);
+  }
   if (level?.realSite?.heightGrid) {
     const { heightGrid, size, worldSpan } = level.realSite;
     const u = Math.max(0, Math.min(size - 1.001, (x / worldSpan + 0.5) * (size - 1)));
