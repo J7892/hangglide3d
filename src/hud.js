@@ -635,12 +635,12 @@ export class FlightHud {
     let cy = H - (level.realSite ? 40 : 20) - r;
 
     if (isTouchDevice) {
-      const topClear = H <= 420 ? 102 : 124;
+      const topClear = 130; // Strictly below top instrument panels (topY=12 + panelH=112 + 6px gap)
       const limitY =
         touchBounds?.leftLimitY ??
         (H - (touchStickSide === 'left' ? (H <= 460 ? 156 : 184) : 84));
-      const availH = Math.max(48, limitY - topClear - 18);
-      r = Math.max(24, Math.min(52, Math.floor(availH * 0.48)));
+      const availH = Math.max(44, limitY - topClear - 16);
+      r = Math.max(22, Math.min(52, Math.floor(availH * 0.48)));
       cx = 14 + r + 4;
       cy = limitY - r;
       if (cy - r - 14 < topClear) {
@@ -754,17 +754,14 @@ export class FlightHud {
     let my = H - size - 26;
 
     if (isTouchDevice) {
-      const topClear = H <= 420 ? 102 : 124;
+      const topClear = 130; // Strictly below top instrument panels (topY=12 + panelH=112 + 6px gap)
       const limitY =
         touchBounds?.rightLimitY ??
         (H - (touchStickSide === 'right' ? (H <= 460 ? 156 : 184) : 84));
-      const availH = Math.max(56, limitY - topClear - 6);
-      size = Math.max(56, Math.min(level.realSite ? 168 : 150, Math.floor(availH)));
+      const availH = Math.max(52, limitY - topClear - 4);
+      size = Math.max(52, Math.min(level.realSite ? 168 : 150, Math.floor(availH)));
       mx = W - size - 14;
-      my = limitY - size;
-      if (my < topClear) {
-        my = topClear;
-      }
+      my = Math.max(topClear, limitY - size);
     }
 
     // Determine map world bounds (1:1 aspect ratio centered cleanly on active waypoints, track & glider)

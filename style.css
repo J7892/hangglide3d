@@ -427,7 +427,7 @@ kbd {
   .mobile-hud-actions {
     display: flex;
     position: absolute;
-    top: max(46px, calc(env(safe-area-inset-top) + 42px));
+    top: max(76px, calc(env(safe-area-inset-top) + 72px));
     left: 50%;
     transform: translateX(-50%);
     gap: 10px;
