@@ -121,8 +121,8 @@ function evaluateLanding(racer, level, wind) {
   }
 
   let grade = 'FIRM TOUCHDOWN';
-  if (score >= 6) grade = 'BULLSEYE GREASER!';
-  else if (score >= 5) grade = 'GREASER LANDING!';
+  if (score >= 6) grade = 'TEXTBOOK BULLSEYE!';
+  else if (score >= 5) grade = 'FEATHER-SOFT LANDING!';
   else if (score >= 3) grade = 'SOFT FLARE LANDING';
   else if (score >= 2) grade = 'SOLID LANDING';
 
