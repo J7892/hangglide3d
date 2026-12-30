@@ -22,7 +22,8 @@ export class Renderer3D {
       logarithmicDepthBuffer: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const maxDpr = window.matchMedia?.('(pointer: coarse)')?.matches ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.textureLoader = new THREE.TextureLoader();
@@ -181,23 +182,34 @@ export class Renderer3D {
     const h = parent ? parent.clientHeight : window.innerHeight;
     if (w <= 0 || h <= 0) return;
 
+    const maxDpr = window.matchMedia?.('(pointer: coarse)')?.matches ? 1.5 : 2;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(w, h, false);
+  }
+
+  disposeObject(root) {
+    if (!root) return;
+    root.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m.map) m.map.dispose();
+          if (m.alphaMap) m.alphaMap.dispose();
+          if (m.emissiveMap) m.emissiveMap.dispose();
+          m.dispose();
+        }
+      }
+    });
   }
 
   clearGroup(group) {
     while (group.children.length > 0) {
       const child = group.children[0];
       group.remove(child);
-      child.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-          else obj.material.dispose();
-        }
-      });
+      this.disposeObject(child);
     }
   }
 
@@ -1630,16 +1642,18 @@ export class Renderer3D {
       }
     }
 
-    // Cleanup expired thermals/birds
+    // Cleanup expired thermals/birds and dispose their GPU buffers
     for (const [id, tv] of this.thermalMeshes.entries()) {
       if (!activeThermalIds.has(id)) {
         this.dynamicGroup.remove(tv.group);
+        this.disposeObject(tv.group);
         this.thermalMeshes.delete(id);
       }
     }
     for (const [id, bv] of this.birdMeshes.entries()) {
       if (!activeThermalIds.has(id)) {
         this.dynamicGroup.remove(bv.group);
+        this.disposeObject(bv.group);
         this.birdMeshes.delete(id);
       }
     }

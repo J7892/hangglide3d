@@ -601,7 +601,7 @@ function getTitleMenuItems() {
         if (getCourse().isRandom) currentRandomSeed = Math.floor(Math.random() * 1e9);
         syncDefaultRouteForCourse();
         sidAudio.playTurn();
-        previewSelectedCourse();
+        scheduleCoursePreview();
         renderOverlay();
       },
     },
@@ -613,7 +613,7 @@ function getTitleMenuItems() {
         const avail = getAvailableRoutes();
         selectedRouteIdx = (selectedRouteIdx + dir + avail.length) % avail.length;
         sidAudio.playTurn();
-        previewSelectedCourse();
+        scheduleCoursePreview();
         renderOverlay();
       },
     },
@@ -966,12 +966,25 @@ function resetRacers() {
   keys.left = keys.right = keys.up = keys.down = keys.glanceL = keys.glanceR = keys.glanceU = keys.glanceD = false;
 }
 
+let previewDebounceId = null;
+
+function scheduleCoursePreview() {
+  if (previewDebounceId) clearTimeout(previewDebounceId);
+  const course = getCourse();
+  // Debounce heavy real-site/3D city previews while rapidly cycling menu options
+  const delay = course.realSiteId && !getCachedRealSite(course.realSiteId) ? 250 : 60;
+  previewDebounceId = setTimeout(() => {
+    previewDebounceId = null;
+    if (state === 'title') previewSelectedCourse();
+  }, delay);
+}
+
 async function previewSelectedCourse() {
   const course = getCourse();
   let realSiteData = null;
   if (course.realSiteId) {
     realSiteData = getCachedRealSite(course.realSiteId) || (await loadRealSite(course.realSiteId));
-    if (getCourse().id !== course.id) return;
+    if (getCourse().id !== course.id || state !== 'title') return;
   }
   level = buildLevel(
     0,

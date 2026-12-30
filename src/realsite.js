@@ -1,6 +1,23 @@
 // Loader & cache for pre-baked real-world topography + satellite imagery site packs
 
+const MAX_CACHED_SITES = 2;
 const siteCache = new Map();
+
+function touchCache(siteId, packed) {
+  siteCache.delete(siteId);
+  siteCache.set(siteId, packed);
+  while (siteCache.size > MAX_CACHED_SITES) {
+    const oldestKey = siteCache.keys().next().value;
+    const old = siteCache.get(oldestKey);
+    if (old) {
+      old.satelliteImage = null;
+      old.buildings = null;
+      old.buildingBoxes = null;
+      old.heightGrid = null;
+    }
+    siteCache.delete(oldestKey);
+  }
+}
 
 function loadImage(url) {
   return new Promise((resolve, reject) => {
@@ -13,7 +30,11 @@ function loadImage(url) {
 }
 
 export async function loadRealSite(siteId) {
-  if (siteCache.has(siteId)) return siteCache.get(siteId);
+  if (siteCache.has(siteId)) {
+    const hit = siteCache.get(siteId);
+    touchCache(siteId, hit);
+    return hit;
+  }
 
   const base = `./assets/sites/${siteId}`;
   const [meta, hmImg] = await Promise.all([
@@ -87,10 +108,10 @@ export async function loadRealSite(siteId) {
   // Preload satellite image for 2D Mini XC Map backdrop (shares browser cache with Three.js texture)
   loadImage(satelliteUrl)
     .then((img) => {
-      packed.satelliteImage = img;
+      if (siteCache.get(siteId) === packed) packed.satelliteImage = img;
     })
     .catch(() => {});
-  siteCache.set(siteId, packed);
+  touchCache(siteId, packed);
   return packed;
 }
 
