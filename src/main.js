@@ -31,6 +31,7 @@ import {
   updateRacer3D,
 } from './physics.js';
 import { PILOT_SKILLS, createPilot3D, updatePilot3D } from './pilot3d.js';
+import { getWingCatalog } from './gliders.js';
 import { loadRealSite, getCachedRealSite } from './realsite.js';
 import { gamepadManager } from './gamepad.js';
 import { Renderer3D } from './renderer3d.js';
@@ -197,8 +198,21 @@ let selectedPilotIdx = 1; // 0: CLUB, 1: SPORT, 2: COMP
 let selectedSeriesIdx = 1; // Defaults to 3-RACE when first course is selected
 let currentRandomSeed = Math.floor(Math.random() * 1e9);
 let varioMode = readStorage(VARIO_KEY) === 'true';
-let wingType = readStorage(WING_KEY) === 'para' ? 'para' : 'hang';
+let wingId = readStorage(WING_KEY) || 'hang';
 let speedUnits = readStorage(UNITS_KEY) === 'kmh' ? 'kmh' : 'mph';
+
+function getSelectedWing() {
+  const catalog = getWingCatalog();
+  return catalog.find((w) => w.id === wingId) || catalog[0];
+}
+
+function applyWingToRacer(racer, wingEntry) {
+  const w = wingEntry || getSelectedWing();
+  racer.wing = w.baseWing;
+  racer.wingSpecs = w.specs;
+  racer.wingColors = w.colors;
+  racer.wingLabel = w.label;
+}
 let controlMode = readStorage(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
 // Default to inverted pitch (Up = Dive, Down = Flare)
 let invertedPitch = readStorage(INVERTED_KEY) !== 'false';
@@ -362,8 +376,9 @@ function showBanner(msg, duration = 2.4) {
 
 // Toolbar UI sync
 function syncToolbar() {
-  btnWing.setAttribute('aria-pressed', String(wingType === 'para'));
-  btnWing.textContent = wingType === 'para' ? 'WING: PARAGLIDER' : 'WING: HANG GLIDER';
+  const selWing = getSelectedWing();
+  btnWing.setAttribute('aria-pressed', String(selWing.id !== 'hang'));
+  btnWing.textContent = `WING: ${selWing.label}`;
 
   btnCam.setAttribute('aria-pressed', String(renderer3d.cameraMode === 'chase'));
   btnCam.textContent = renderer3d.cameraMode === 'chase' ? 'CAM: CHASE' : 'CAM: FPV';
@@ -437,8 +452,9 @@ function syncToolbar() {
     mobSpeed.textContent = `SPD: ${spd}x`;
   }
   if (mobWing) {
-    mobWing.setAttribute('aria-pressed', String(wingType === 'para'));
-    mobWing.textContent = wingType === 'para' ? 'WING: PARA' : 'WING: HANG';
+    const selWing = getSelectedWing();
+    mobWing.setAttribute('aria-pressed', String(selWing.id !== 'hang'));
+    mobWing.textContent = `WING: ${selWing.shortLabel}`;
   }
   if (mobSound) {
     mobSound.setAttribute('aria-pressed', String(sidAudio.muted));
@@ -469,22 +485,30 @@ document.addEventListener('fullscreenchange', () => {
   hud.resize();
 });
 
-function toggleWingType() {
-  wingType = wingType === 'para' ? 'hang' : 'para';
+function toggleWingType(dir = 1) {
+  const catalog = getWingCatalog();
+  const idx = Math.max(0, catalog.findIndex((w) => w.id === wingId));
+  const next = catalog[(idx + (dir >= 0 ? 1 : -1) + catalog.length) % catalog.length];
+  wingId = next.id;
   try {
-    localStorage.setItem(WING_KEY, wingType);
+    localStorage.setItem(WING_KEY, wingId);
   } catch {
     // ignore
   }
   const lr = getLocalRacer();
   if (state === 'playing' && lr.state === 'ready') {
-    lr.wing = wingType;
+    applyWingToRacer(lr, next);
   } else if (state === 'playing' || state === 'paused') {
-    showBanner(`NEXT LAUNCH: ${wingType === 'para' ? 'PARAGLIDER' : 'HANG GLIDER'}`, 2.0);
+    showBanner(`NEXT LAUNCH: ${next.label}`, 2.0);
   }
   syncToolbar();
   glCanvas.focus();
 }
+
+window.addEventListener('storage', () => {
+  syncToolbar();
+  if (state === 'title') renderOverlay();
+});
 
 function toggleCameraMode() {
   renderer3d.cameraMode = renderer3d.cameraMode === 'fpv' ? 'chase' : 'fpv';
@@ -692,9 +716,9 @@ function getTitleMenuItems() {
     {
       col: 'right',
       label: 'WING',
-      val: wingType === 'para' ? 'PARAGLIDER' : 'HANG GLIDER',
-      onChange: () => {
-        toggleWingType();
+      val: getSelectedWing().label,
+      onChange: (dir = 1) => {
+        toggleWingType(dir);
         sidAudio.playTurn();
         renderOverlay();
       },
@@ -953,8 +977,9 @@ function resetRacers() {
   const dual = gameMode === 'net_2p' || gameMode === '1p_pilot';
   Object.assign(glider, createRacer3D(dual ? -8 : 0, cliffY, level));
   Object.assign(racer2, createRacer3D(8, cliffY, level));
-  glider.wing = wingType;
-  racer2.wing = wingType;
+  const selWing = getSelectedWing();
+  applyWingToRacer(glider, selWing);
+  applyWingToRacer(racer2, selWing);
   racer2.ai = gameMode === '1p_pilot' ? createPilot3D(selectedPilotIdx) : null;
   raceWinner = 0;
   varioBeepTimer = 0;
@@ -1156,7 +1181,8 @@ function launchRacers() {
   const fz = -Math.cos(lyaw);
   const fwd = isLandmark ? 28 : 6;
 
-  glider.wing = wingType;
+  const selWing = getSelectedWing();
+  applyWingToRacer(glider, selWing);
   const wSpec = getWingSpecs(glider);
   const wind = getWindAt(level, isReal ? level.launchZ : CLIFF_Z);
 
@@ -1172,7 +1198,7 @@ function launchRacers() {
   if (gameMode === 'net_2p' || gameMode === '1p_pilot') {
     const rx = Math.cos(lyaw) * 10;
     const rz = -Math.sin(lyaw) * 10;
-    racer2.wing = wingType;
+    applyWingToRacer(racer2, selWing);
     racer2.state = 'flying';
     racer2.yaw = lyaw;
     racer2.x = glider.x + rx;
@@ -1958,7 +1984,7 @@ netManager.onMessage = async (msg) => {
     glider.y = cliffY + 5;
 
     racer2.state = 'flying';
-    racer2.wing = wingType;
+    applyWingToRacer(racer2, getSelectedWing());
     racer2.yaw = lyaw;
     racer2.x = baseX + rx;
     racer2.z = baseZ + rz;

@@ -81,7 +81,8 @@ h1 {
   gap: 6px;
 }
 
-button {
+button,
+.toolbar-link {
   font: inherit;
   font-size: 0.72rem;
   font-weight: 700;
@@ -93,14 +94,21 @@ button {
   padding: 5px 10px;
   min-height: 29px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
   transition: background-color 0.12s ease, transform 0.06s ease;
 }
 
-button:hover {
+button:hover,
+.toolbar-link:hover {
   background: #353850;
 }
 
-button:active {
+button:active,
+.toolbar-link:active {
   transform: translateY(1px);
 }
 

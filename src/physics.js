@@ -130,6 +130,7 @@ function evaluateLanding(racer, level, wind) {
 }
 
 export function getWingSpecs(racer) {
+  if (racer.wingSpecs) return racer.wingSpecs;
   return WINGS[racer.wing === 'para' ? 'para' : 'hang'];
 }
 

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XC Sky Race 3D — Glider Workshop</title>
+  <meta name="theme-color" content="#171622">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./workshop.css">
+</head>
+<body class="workshop">
+  <div class="shop">
+    <header class="shop-header">
+      <div class="brand-badge">
+        <span class="power-led" aria-hidden="true"></span>
+        <h1>XC SKY RACE <span class="badge-3d">3D</span> — GLIDER WORKSHOP</h1>
+      </div>
+      <div class="toolbar">
+        <button id="btn-units" type="button" aria-label="Speed units">MPH</button>
+        <a class="btn-link" href="./index.html">BACK TO GAME</a>
+      </div>
+    </header>
+
+    <main class="shop-body">
+      <section class="panel" aria-labelledby="form-title">
+        <h2 id="form-title">CREATE A GLIDER</h2>
+        <div class="start-row">
+          <span>Start from:</span>
+          <button id="btn-new-hang" type="button">HANG GLIDER</button>
+          <button id="btn-new-para" type="button">PARAGLIDER</button>
+          <button id="btn-open" type="button">OPEN FILE</button>
+          <input id="file-input" type="file" accept=".json,application/json" hidden>
+        </div>
+
+        <form id="glider-form" autocomplete="off">
+          <label class="field">
+            <span>Glider name</span>
+            <input id="f-name" type="text" maxlength="20" spellcheck="false" placeholder="e.g. Sport 2 155">
+          </label>
+          <fieldset class="field kind">
+            <legend>Type</legend>
+            <label><input type="radio" name="wing" value="hang" checked> Hang glider</label>
+            <label><input type="radio" name="wing" value="para"> Paraglider</label>
+          </fieldset>
+          <label class="field">
+            <span>Stall speed <em data-unit="speed"></em></span>
+            <input id="f-stall" type="number" step="any" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span>Trim speed, hands off <em data-unit="speed"></em></span>
+            <input id="f-trim" type="number" step="any" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span>Best glide ratio <em>:1</em></span>
+            <input id="f-ratio" type="number" step="any" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span>Best glide speed <em data-unit="speed"></em></span>
+            <input id="f-best" type="number" step="any" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span>Top speed <em data-unit="speed"></em></span>
+            <input id="f-top" type="number" step="any" inputmode="decimal">
+          </label>
+          <label class="field">
+            <span>Sink at top speed <em data-unit="sink"></em></span>
+            <input id="f-sink" type="number" step="any" inputmode="decimal">
+          </label>
+          <div class="field colors-row">
+            <span>3D Wing colors</span>
+            <div class="color-pickers">
+              <label title="Main sail color"><input id="f-color-main" type="color" value="#e64833"><span>Sail</span></label>
+              <label title="Accent stripe color"><input id="f-color-accent" type="color" value="#f7c948"><span>Trim</span></label>
+            </div>
+          </div>
+        </form>
+
+        <div id="messages" class="messages" role="status" aria-live="polite"></div>
+        <div class="actions">
+          <button id="btn-add" type="button" class="btn-primary">ADD TO GAME</button>
+          <button id="btn-save" type="button">SAVE FILE</button>
+        </div>
+        <p class="hint">
+          Add to Game puts the glider in this browser's WING selector. Save File downloads a <code>.glider.json</code> file you can share with other pilots (compatible with the 2D XC Sky Race Workshop too).
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="polar-title">
+        <div class="polar-head">
+          <h2 id="polar-title">SPEED POLAR</h2>
+          <label>Compare with
+            <select id="compare"></select>
+          </label>
+        </div>
+        <div id="legend" class="legend"></div>
+        <div id="chart" class="chart"></div>
+        <dl id="facts" class="facts"></dl>
+        <details>
+          <summary>Show the figures as a table</summary>
+          <table id="polar-table"></table>
+        </details>
+      </section>
+
+      <section class="panel wide" aria-labelledby="mine-title">
+        <h2 id="mine-title">MY GLIDERS</h2>
+        <ul id="mine" class="mine"></ul>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="./src/workshop.js"></script>
+</body>
+</html>

@@ -2040,10 +2040,13 @@ export class Renderer3D {
 
       if (isWrecked) {
         // Flip the glider upside-down and leave it wrecked on the terrain (no explosion)
-        if (!this.playerThirdWing || this.playerThirdWingType !== wingType) {
+        const cMain = localRacer.wingColors?.main ?? 0xe64833;
+        const cAccent = localRacer.wingColors?.accent ?? 0xf7c948;
+        const wingKey = `${wingType}:${cMain}:${cAccent}`;
+        if (!this.playerThirdWing || this.playerThirdWingKey !== wingKey) {
           if (this.playerThirdWing) this.scene.remove(this.playerThirdWing);
-          this.playerThirdWing = createThirdPersonWing(wingType, 0xe64833, 0xf7c948);
-          this.playerThirdWingType = wingType;
+          this.playerThirdWing = createThirdPersonWing(wingType, cMain, cAccent);
+          this.playerThirdWingKey = wingKey;
           this.scene.add(this.playerThirdWing);
         }
         const rawT = localRacer.state === 'crashed' ? 1 : localRacer.crashProgress || 0;
@@ -2103,10 +2106,13 @@ export class Renderer3D {
         }
       } else {
         // 3rd-person chase camera
-        if (!this.playerThirdWing || this.playerThirdWingType !== wingType) {
+        const cMain = localRacer.wingColors?.main ?? 0xe64833;
+        const cAccent = localRacer.wingColors?.accent ?? 0xf7c948;
+        const wingKey = `${wingType}:${cMain}:${cAccent}`;
+        if (!this.playerThirdWing || this.playerThirdWingKey !== wingKey) {
           if (this.playerThirdWing) this.scene.remove(this.playerThirdWing);
-          this.playerThirdWing = createThirdPersonWing(wingType, 0xe64833, 0xf7c948);
-          this.playerThirdWingType = wingType;
+          this.playerThirdWing = createThirdPersonWing(wingType, cMain, cAccent);
+          this.playerThirdWingKey = wingKey;
           this.scene.add(this.playerThirdWing);
         }
         this.playerThirdWing.visible = true;
