@@ -4,8 +4,9 @@ export const CLIFF_Z = 0;
 export const CLIFF_Y = 115; // Default launch cliff height above floor (y = 0)
 export const CLIFF_HALF_W = 140; // Flat cliff plateau width (x in [-140, 140])
 export const CLIFF_BACK_Z = 160; // Plateau extends behind launch (z > 0)
-export const CLOUD_Y = 225; // Cloudbase ceiling altitude
-export const MAX_FLIGHT_Y = CLOUD_Y - 12; // Cannot fly above cloudbase
+export const CLOUD_Y = 340; // Cloudbase ceiling altitude
+export const MAX_FLIGHT_Y = CLOUD_Y - 14; // Cannot fly above cloudbase
+export const PROC_SPEED_SCALE = 0.72; // Calmer, more realistic flight pace on procedural courses
 export const VALLEY_HALF_W = 460; // Playable valley corridor width
 export const WORLD_HALF_W = 680; // Full terrain mesh half-width (canyon walls outside valley)
 
@@ -689,7 +690,7 @@ export function sampleTerrainHeight(x, z, level) {
     const wallT = smoothstep(330, WORLD_HALF_W, absX);
     const rimNoise =
       1 + 0.25 * Math.sin(z * 0.009 + (x > 0 ? 1.2 : 4.1)) + 0.15 * Math.cos(z * 0.023);
-    const wallH = wallT * (level?.theme === 'alpine' ? 185 : 145) * rimNoise;
+    const wallH = wallT * (level?.theme === 'alpine' ? 255 : 215) * rimNoise;
     if (wallH > h) h = wallH;
   }
 
@@ -697,23 +698,43 @@ export function sampleTerrainHeight(x, z, level) {
   const farZ = -(level?.length || 2400) - 160;
   if (z < farZ) {
     const backT = smoothstep(farZ, farZ - 260, z);
-    const backH = backT * 175 * (1 + 0.2 * Math.sin(x * 0.015));
+    const backH = backT * 235 * (1 + 0.2 * Math.sin(x * 0.015));
     if (backH > h) h = backH;
   }
 
-  // Procedural 3D mountains / ridges along the course
+  // Procedural 3D cross-valley mountain ridges with a carved high pass (saddle)
   if (level?.mountains) {
     for (const m of level.mountains) {
-      const dx = (x - m.x) / m.rx;
-      const dz = (z - m.z) / m.rz;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < 1) {
-        const dist = Math.sqrt(distSq);
-        const flute = 1 + 0.08 * Math.sin(Math.atan2(dz, dx) * 5 + m.seed);
-        let profile = (1 - dist) * flute;
-        if (m.flatTop) profile = Math.min(1, profile * 1.25);
-        const my = Math.max(0, m.peakY * Math.pow(Math.max(0, profile), 1.15));
-        if (my > h) h = my;
+      if (m.isRidge) {
+        const dz = Math.abs(z - m.z) / m.rz;
+        if (dz < 1) {
+          // Multi-peak wall-to-wall ridgeline with a clear lower saddle at m.passX
+          const crestNoise =
+            0.92 +
+            0.15 * Math.sin(x * 0.0115 + m.seed) +
+            0.09 * Math.cos(x * 0.024 - m.seed * 1.7);
+          const rawCrest = m.peakY * crestNoise;
+          const passDx = (x - m.passX) / m.passWidth;
+          const passDip = Math.exp(-(passDx * passDx));
+          const crestY = rawCrest - Math.max(0, rawCrest - m.passY) * passDip;
+
+          let profile = 1 - dz;
+          if (m.flatTop) profile = Math.min(1, profile * 1.32);
+          const my = Math.max(0, crestY * Math.pow(Math.max(0, profile), 1.22));
+          if (my > h) h = my;
+        }
+      } else {
+        const dx = (x - m.x) / m.rx;
+        const dz = (z - m.z) / m.rz;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < 1) {
+          const dist = Math.sqrt(distSq);
+          const flute = 1 + 0.08 * Math.sin(Math.atan2(dz, dx) * 5 + m.seed);
+          let profile = (1 - dist) * flute;
+          if (m.flatTop) profile = Math.min(1, profile * 1.25);
+          const my = Math.max(0, m.peakY * Math.pow(Math.max(0, profile), 1.15));
+          if (my > h) h = my;
+        }
       }
     }
   }
@@ -785,30 +806,19 @@ export function getRidgeEffectAt(level, x, y, z) {
 
   if (!level.mountains || level.mountains.length === 0) return 0;
 
-  const wnx = wind.wx / windSpeed;
-  const wnz = wind.wz / windSpeed;
+  // True slope-gradient ridge lift & leeward sink on procedural cross-valley ridges
+  const h0 = sampleTerrainHeight(x, z, level);
+  const agl = y - h0;
+  if (h0 < 12 || agl < 0 || agl > 85) return 0;
 
-  for (const m of level.mountains) {
-    const dx = x - m.x;
-    const dz = z - m.z;
-    const normDist = Math.hypot(dx / m.rx, dz / m.rz);
-    if (normDist > 1.05) continue;
-
-    const terrainY = sampleTerrainHeight(x, z, level);
-    const agl = y - terrainY;
-    if (agl < 0 || agl > 55 || y > m.peakY + 42) continue;
-
-    const dist = Math.hypot(dx, dz) || 1;
-    const nx = dx / dist;
-    const nz = dz / dist;
-
-    const dot = -(wnx * nx + wnz * nz);
-    const prox = Math.max(0, 1 - agl / 55);
-    const slopeStrength = 0.45 + 0.55 * (1 - Math.min(1, normDist));
-
-    if (dot > 0.1) return (2.2 + windSpeed * 0.95) * dot * prox * slopeStrength;
-    if (dot < -0.1) return (0.9 + windSpeed * 0.4) * dot * prox * slopeStrength;
-  }
+  const eps = 18;
+  const dhdx = (sampleTerrainHeight(x + eps, z, level) - sampleTerrainHeight(x - eps, z, level)) / (2 * eps);
+  const dhdz = (sampleTerrainHeight(x, z + eps, level) - sampleTerrainHeight(x, z - eps, level)) / (2 * eps);
+  // Wind blowing UPHILL (positive dot with terrain elevation gradient) produces ridge lift!
+  const upslope = wind.wx * dhdx + wind.wz * dhdz;
+  const prox = Math.max(0, 1 - agl / 85);
+  if (upslope > 0.15) return Math.min(10.5, upslope * 2.2 * prox);
+  if (upslope < -0.15) return Math.max(-5.0, upslope * 1.0 * prox);
   return 0;
 }
 
@@ -1276,27 +1286,38 @@ export function buildLevel(
     ...(def.oneWay ? {} : { farThermalZ: -(l.d1 + 140 + Math.random() * 340) }),
   }));
 
-  // 3D Mountains along the valley corridor
+  // 3D Cross-Valley Mountain Ridges with carved high passes (must climb or find the saddle!)
   const mountains = [];
   const mCount = def.mountainSpots ? def.mountainSpots.length : def.mountainCount;
-  const mSpan = Math.abs(pylonZ) - 420;
+  const mSpan = Math.abs(pylonZ) - 460;
+  const tierFactor = Math.min(1.22, 0.88 + (def.tier || 0) * 0.065);
   for (let i = 0; i < mCount; i++) {
     const spot = def.mountainSpots?.[i];
     const mz = spot
       ? -Math.round(spot[0] + Math.random() * (spot[1] - spot[0]))
-      : Math.round(-240 - (i / mCount) * mSpan - Math.random() * (mSpan / mCount) * 0.7);
+      : Math.round(-290 - (i / mCount) * mSpan - Math.random() * (mSpan / mCount) * 0.55);
     const side = i % 2 === 0 ? 1 : -1;
-    const mx = Math.round(side * (65 + Math.random() * 145));
+    const passX = Math.round(side * (70 + Math.random() * 145));
     const hScale = spot?.[2] ?? 1;
     const wScale = spot?.[3] ?? 1;
+    const peakY = Math.min(
+      272,
+      Math.round((158 + Math.floor(Math.random() * 44)) * hScale * tierFactor)
+    );
+    const passRatio = 0.6 + Math.random() * 0.08;
+    const passY = Math.max(92, Math.min(198, Math.round(peakY * passRatio)));
     mountains.push({
-      x: mx,
+      isRidge: true,
+      x: passX,
+      passX,
+      passWidth: Math.round((105 + Math.floor(Math.random() * 30)) * wScale),
+      passY,
       z: mz,
-      rx: Math.round((95 + Math.floor(Math.random() * 45)) * wScale),
-      rz: Math.round((105 + Math.floor(Math.random() * 55)) * wScale),
-      peakY: Math.round((78 + Math.floor(Math.random() * 40)) * hScale),
+      rx: WORLD_HALF_W,
+      rz: Math.round((145 + Math.floor(Math.random() * 48)) * wScale),
+      peakY,
       flatTop: def.scenery === 'mesas' && Math.random() < 0.55,
-      high: hScale > 1.1,
+      high: peakY > 210,
       seed: Math.random() * Math.PI * 2,
     });
   }
@@ -1416,7 +1437,19 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
       level.thermals.push(house);
     }
 
-    const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
+    // Dependable pre-ridge trigger thermals so pilots arriving low can climb over each barrier
+  for (const m of level.mountains || []) {
+    if (!m.isRidge) continue;
+    const preZ = m.z + m.rz + 72;
+    if (preZ < -100 && !isOverWater(level, preZ, 50)) {
+      const rx = Math.max(-240, Math.min(240, m.passX + Math.round((Math.random() - 0.5) * 140)));
+      const th = createThermalAt(rx, preZ, level, 13.5 * tMult, 88, true);
+      th.life = 999;
+      level.thermals.push(th);
+    }
+  }
+
+  const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
     // 1) Seed half of initial thermals on best sunny ridge triggers near launch & along active corridor
     const localTarget = Math.min(targetCount, Math.max(6, Math.round(targetCount * 0.55)));
     const fx = -Math.sin(level.launchYaw || 0);
@@ -1519,6 +1552,18 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     if (lake.farThermalZ != null) {
       const lx = Math.round((Math.random() - 0.5) * 160);
       const th = createThermalAt(lx, lake.farThermalZ, level, 13.0 * tMult, 86, true);
+      th.life = 999;
+      level.thermals.push(th);
+    }
+  }
+
+  // Dependable pre-ridge trigger thermals so pilots arriving low can climb over each barrier
+  for (const m of level.mountains || []) {
+    if (!m.isRidge) continue;
+    const preZ = m.z + m.rz + 72;
+    if (preZ < -100 && !isOverWater(level, preZ, 50)) {
+      const rx = Math.max(-240, Math.min(240, m.passX + Math.round((Math.random() - 0.5) * 140)));
+      const th = createThermalAt(rx, preZ, level, 13.5 * tMult, 88, true);
       th.life = 999;
       level.thermals.push(th);
     }

@@ -5,6 +5,7 @@ import {
   CLIFF_Z,
   CLIFF_HALF_W,
   MAX_FLIGHT_Y,
+  PROC_SPEED_SCALE,
   VALLEY_HALF_W,
   WINGS,
   getPolarSink,
@@ -418,7 +419,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
     }
 
-    const moveScale = level.realSite?.meta?.speedScale || 1;
+    const moveScale = level.realSite?.meta?.speedScale ?? PROC_SPEED_SCALE;
     racer.x += racer.vx * moveScale * dt;
     racer.y += racer.vy * moveScale * dt;
     racer.z += racer.vz * moveScale * dt;
@@ -739,7 +740,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       return 'ok';
     }
   } else if (racer.state === 'falling') {
-    const moveScale = level.realSite?.meta?.speedScale || 1;
+    const moveScale = level.realSite?.meta?.speedScale ?? PROC_SPEED_SCALE;
     racer.vy = Math.max(-85, racer.vy - 95 * dt);
     racer.x += racer.vx * moveScale * dt;
     racer.y += racer.vy * moveScale * dt;

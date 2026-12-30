@@ -9,6 +9,7 @@ import {
   DIFFICULTIES,
   LEVELS,
   PROCEDURAL_COURSE_COUNT,
+  PROC_SPEED_SCALE,
   ROUTES,
   TIME_OF_DAY,
   WIND_LEVELS,
@@ -1946,7 +1947,7 @@ function updatePlaying(dt) {
   if (gameMode === 'net_2p') {
     // Extrapolate remote racer smoothly between packets
     if (rr.state === 'flying' || rr.state === 'falling') {
-      const moveScale = level.realSite?.meta?.speedScale || 1;
+      const moveScale = level.realSite?.meta?.speedScale ?? PROC_SPEED_SCALE;
       rr.x += rr.vx * moveScale * dt;
       rr.y += rr.vy * moveScale * dt;
       rr.z += rr.vz * moveScale * dt;

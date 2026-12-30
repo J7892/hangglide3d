@@ -16,8 +16,8 @@ export const PILOT_SKILLS = [
     id: 'club',
     label: 'CLUB',
     think: 0.45,
-    climbTo: 152, // Leaves thermals at moderate altitude
-    startGap: 32,
+    climbTo: 225, // Leaves thermals at moderate altitude
+    startGap: 38,
     margin: 22,
     reserve: 72,
     heightError: 10,
@@ -30,8 +30,8 @@ export const PILOT_SKILLS = [
     id: 'sport',
     label: 'SPORT',
     think: 0.28,
-    climbTo: 172,
-    startGap: 22,
+    climbTo: 262,
+    startGap: 28,
     margin: 16,
     reserve: 85,
     heightError: 6,
@@ -44,8 +44,8 @@ export const PILOT_SKILLS = [
     id: 'comp',
     label: 'COMP',
     think: 0.14,
-    climbTo: 192,
-    startGap: 14,
+    climbTo: 298,
+    startGap: 18,
     margin: 10,
     reserve: 92,
     heightError: 1.5,
@@ -307,20 +307,49 @@ function decide(racer, level, wing, varioMode) {
     }
   }
 
-  // 4. Steer toward goal/pylon, sidestepping mountains, sink zones & storms
+  // 4. Steer toward goal/pylon, aiming for the lowest pass on cross-valley ridges
   let tx = goalX;
   let tz = goalZ;
+
+  // On procedural cross-valley ridges, steer toward the carved saddle pass ahead
+  if (!isReal && level.mountains?.length) {
+    const goingOut = dirZ < 0;
+    let nextRidge = null;
+    let bestDist = Infinity;
+    for (const m of level.mountains) {
+      if (!m.isRidge) continue;
+      const ahead = goingOut ? racer.z - m.z : m.z - racer.z;
+      if (ahead > -m.rz * 0.4 && ahead < 460 && ahead < bestDist) {
+        bestDist = ahead;
+        nextRidge = m;
+      }
+    }
+    if (nextRidge && estY < nextRidge.peakY + 26) {
+      // If below the pass, search for a pre-ridge thermal to climb before crossing
+      if (estY < nextRidge.passY + 28) {
+        const preTh = seen.thermals
+          .filter((t) => !isPointOverWater(level, t.x, t.z, 20))
+          .sort((a, b) => Math.hypot(a.x - racer.x, a.z - racer.z) - Math.hypot(b.x - racer.x, b.z - racer.z))[0];
+        if (preTh) {
+          pilot.targetX = preTh.x;
+          pilot.targetZ = preTh.z;
+          return;
+        }
+      }
+      tx = nextRidge.passX;
+      tz = nextRidge.z + (goingOut ? -nextRidge.rz * 0.5 : nextRidge.rz * 0.5);
+    }
+  }
 
   // Look ahead along current course to dodge rising mountain ridges if too low
   const probeDist = isReal ? 260 : 130;
   const probeX = racer.x + dirX * probeDist;
   const probeZ = racer.z + dirZ * probeDist;
   const groundAhead = sampleTerrainHeight(probeX, probeZ, level);
-  if (racer.y - groundAhead < terrainMargin + (isReal ? 45 : 14)) {
-    // Compare terrain to the left vs right of course and steer toward the lower valley side
+  if (isReal && racer.y - groundAhead < terrainMargin + 45) {
     const sideX = -dirZ;
     const sideZ = dirX;
-    const sideProbe = isReal ? 300 : 150;
+    const sideProbe = 300;
     const leftH = sampleTerrainHeight(probeX + sideX * sideProbe, probeZ + sideZ * sideProbe, level);
     const rightH = sampleTerrainHeight(probeX - sideX * sideProbe, probeZ - sideZ * sideProbe, level);
     const dodgeSign = leftH <= rightH ? 1 : -1;
