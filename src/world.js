@@ -123,7 +123,7 @@ export const LEVELS = [
     baseSink: 2.08,
     stormCount: 4,
     mountainCount: 2,
-    chargeDuration: 2.0,
+    chargeDuration: 5.4,
   },
   {
     id: 2,
@@ -143,7 +143,7 @@ export const LEVELS = [
     baseSink: 2.08,
     stormCount: 6,
     mountainCount: 3,
-    chargeDuration: 1.9,
+    chargeDuration: 5.0,
   },
   {
     id: 3,
@@ -163,7 +163,7 @@ export const LEVELS = [
     baseSink: 2.08,
     stormCount: 8,
     mountainCount: 4,
-    chargeDuration: 1.8,
+    chargeDuration: 4.6,
   },
 ];
 
@@ -1162,7 +1162,7 @@ export function buildLevel(
     length: isOneWay && !baseDef.oneWay ? goalDist + 480 : baseLen,
     stormCount: baseDef.stormCount + Math.min(6, extra),
     mountainCount: Math.min(4, (baseDef.mountainCount || 2) + Math.floor(extra / 2)),
-    chargeDuration: baseDef.chargeDuration ?? 1.9,
+    chargeDuration: baseDef.chargeDuration ?? 5.0,
     windGustAmp,
     windLevelId: windLevel?.id || 'moderate',
     timeOfDay: tod.id,
