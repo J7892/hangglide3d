@@ -1330,26 +1330,27 @@ export class Renderer3D {
       infieldGrass.position.set(0, 8.3 * s, 25 * s);
       dome.add(infieldGrass);
 
-      // 4) Integrated North Outfield Hotel wing (Marriott City Centre)
-      const hotel = new THREE.Mesh(new THREE.BoxGeometry(84 * s, 44 * s, 22 * s), glassMat);
-      hotel.position.set(0, 22 * s, -92 * s);
+      // 4) Integrated North Outfield Hotel wing (Marriott City Centre — kept 3m below topRim to prevent Z-fighting)
+      const hotel = new THREE.Mesh(new THREE.BoxGeometry(82 * s, 40 * s, 20 * s), glassMat);
+      hotel.position.set(0, 20 * s, -93 * s);
       dome.add(hotel);
 
       // 5) Retracted white dome roof panels stacked over the north end (-Z), leaving the bowl wide open!
+      // After rotateX(+PI/2), cylinder theta=PI maps to +Y (upward arch over the north rim)
       const openRoofGeo = new THREE.CylinderGeometry(
         96 * s,
         96 * s,
-        56 * s,
+        54 * s,
         28,
         1,
-        false,
-        -Math.PI * 0.44,
+        true,
+        Math.PI * 0.56,
         Math.PI * 0.88
       );
       openRoofGeo.rotateX(Math.PI / 2);
       const openRoof = new THREE.Mesh(openRoofGeo, roofMat);
       openRoof.scale.set(1, 0.44, 1);
-      openRoof.position.set(0, 44 * s, -62 * s);
+      openRoof.position.set(0, 44.5 * s, -61 * s);
       dome.add(openRoof);
 
       // Front arched lip seam on the retracted white roof
@@ -1357,7 +1358,7 @@ export class Renderer3D {
         new THREE.TorusGeometry(96 * s, 1.8 * s, 8, 28, Math.PI),
         seamMat
       );
-      lipArch.position.set(0, 44.5 * s, -34 * s);
+      lipArch.position.set(0, 44.8 * s, -34 * s);
       lipArch.scale.set(1, 0.44, 1);
       dome.add(lipArch);
 
