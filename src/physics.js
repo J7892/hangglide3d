@@ -222,8 +222,8 @@ function checkLandmarkCollision(racer, lm) {
       const halfW = 96 * Math.sqrt(Math.max(0, 1 - t * t)) * s;
       if (Math.abs(dx) <= halfW + pad) return 'CRASHED INTO ROGERS CENTRE!';
     }
-    // Open bowl: outer stadium wall (r >= 76s) or field floor (h <= 9)
-    if (h <= 46 && (r >= 76 * s - pad || h <= 9)) {
+    // Open bowl: outer stadium wall (r >= 74s) crashes; field floor is handled below as a landable surface!
+    if (h <= 46 && r >= 74 * s - pad) {
       return 'CRASHED INTO ROGERS CENTRE!';
     }
     return null;
@@ -758,9 +758,24 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       }
     }
 
-    // Terrain / Water collision & landing
+    // Terrain / Water collision & landing (plus landable Rogers Centre baseball field!)
     const cliffY = level.cliffY ?? CLIFF_Y;
-    const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
+    let terrainY = sampleTerrainHeight(racer.x, racer.z, level);
+    let onSkydomeField = false;
+    const extraLms = level.realSite?.meta?.extraLandmarks;
+    if (Array.isArray(extraLms)) {
+      for (let i = 0; i < extraLms.length; i++) {
+        const lm = extraLms[i];
+        if (lm.type === 'rogers_centre') {
+          const s = lm.scale || 0.884;
+          const dist = Math.hypot(racer.x - lm.x, racer.z - lm.z);
+          if (dist < 68 * s) {
+            terrainY = lm.y + 8.3 * s;
+            onSkydomeField = true;
+          }
+        }
+      }
+    }
     const overLake = isOverWater(level, racer.z, 0) && terrainY < 1.5;
     const surfaceY = overLake ? 1.6 : terrainY;
 
@@ -800,8 +815,12 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
           (sampleTerrainHeight(racer.x + eps, racer.z, level) - sampleTerrainHeight(racer.x - eps, racer.z, level)) / (2 * eps),
           (sampleTerrainHeight(racer.x, racer.z + eps, level) - sampleTerrainHeight(racer.x, racer.z - eps, level)) / (2 * eps)
         );
-        if (slope < 0.24 && racer.stallTimer <= 0 && racer.vy > -12) {
+        if ((onSkydomeField || slope < 0.24) && racer.stallTimer <= 0 && racer.vy > -12) {
           racer.landingReport = evaluateLanding(racer, level, wind);
+          if (onSkydomeField) {
+            racer.landingReport.grade = 'HOME RUN LANDING!';
+            racer.landingReport.detail = `ROGERS CENTRE FIELD · ${racer.landingReport.detail}`;
+          }
           racer.y = terrainY + 3.0;
           racer.vx = racer.vy = racer.vz = 0;
           racer.roll = 0;
