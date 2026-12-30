@@ -462,11 +462,14 @@ kbd {
     color: var(--c64-focus);
   }
 
-  .mobile-fab-map {
-    font-size: 0.72rem;
+  .mobile-fab-cam {
+    min-width: 38px;
+    min-height: 36px;
+    align-self: center;
+    font-size: 0.66rem;
     font-weight: 800;
     letter-spacing: 0.06em;
-    padding: 0 11px;
+    padding: 0 9px;
   }
 
   .touch-controls {

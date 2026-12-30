@@ -65,7 +65,7 @@ const touchTrim = document.getElementById('touch-trim');
 const touchAction = document.getElementById('touch-action');
 
 const mobileBtnPause = document.getElementById('mobile-btn-pause');
-const mobileBtnMap = document.getElementById('mobile-btn-map');
+const mobileBtnCam = document.getElementById('mobile-btn-cam');
 const mobileBtnMenu = document.getElementById('mobile-btn-menu');
 const mobileDrawer = document.getElementById('mobile-drawer');
 const mobCloseX = document.getElementById('mob-close-x');
@@ -2343,11 +2343,11 @@ if (mobileBtnPause) {
     togglePause();
   });
 }
-if (mobileBtnMap) {
-  mobileBtnMap.addEventListener('pointerdown', (e) => e.stopPropagation());
-  mobileBtnMap.addEventListener('click', () => {
+if (mobileBtnCam) {
+  mobileBtnCam.addEventListener('pointerdown', (e) => e.stopPropagation());
+  mobileBtnCam.addEventListener('click', () => {
     sidAudio.ensureContext();
-    toggleMiniMap();
+    toggleCameraMode();
   });
 }
 if (mobileBtnMenu) {
@@ -2692,9 +2692,9 @@ function loop(now) {
     mobileBtnPause.setAttribute('aria-pressed', String(state === 'paused'));
     mobileBtnPause.textContent = state === 'paused' ? '▶' : '⏸';
   }
-  if (mobileBtnMap) {
-    mobileBtnMap.hidden = state === 'title';
-    mobileBtnMap.setAttribute('aria-pressed', String(showMiniMap));
+  if (mobileBtnCam) {
+    mobileBtnCam.hidden = state === 'title';
+    mobileBtnCam.setAttribute('aria-pressed', String(renderer3d.cameraMode === 'chase'));
   }
   if (mobileBtnMenu) {
     mobileBtnMenu.hidden = state === 'title';
