@@ -61,10 +61,6 @@ const touchControlsEl = document.getElementById('touch-controls');
 const touchStickZone = document.getElementById('touch-stick-zone');
 const touchStickBase = document.getElementById('touch-stick-base');
 const touchStickKnob = document.getElementById('touch-stick-knob');
-const touchLeft = document.getElementById('touch-left');
-const touchRight = document.getElementById('touch-right');
-const touchUp = document.getElementById('touch-up');
-const touchDown = document.getElementById('touch-down');
 const touchTrim = document.getElementById('touch-trim');
 const touchAction = document.getElementById('touch-action');
 
@@ -104,7 +100,7 @@ const DIFF_KEY = 'hangglider3d_diff';
 const WIND_KEY = 'hangglider3d_wind';
 const TIME_KEY = 'hangglider3d_time';
 const VARIO_KEY = 'hangglider3d_vario';
-const TOUCH_MODE_KEY = 'hangglider3d_touch_mode';
+const TOUCH_SIDE_KEY = 'hangglider3d_stick_side';
 
 function readStorage(key) {
   try {
@@ -216,7 +212,7 @@ function applyWingToRacer(racer, wingEntry) {
 let controlMode = readStorage(CONTROLS_KEY) === 'set' ? 'set' : 'classic';
 // Default to inverted pitch (Up = Dive, Down = Flare)
 let invertedPitch = readStorage(INVERTED_KEY) !== 'false';
-let touchControlMode = readStorage(TOUCH_MODE_KEY) === 'arrows' ? 'arrows' : 'stick';
+let touchStickSide = readStorage(TOUCH_SIDE_KEY) === 'left' ? 'left' : 'right';
 let showMiniMap = true;
 
 let levelIndex = 0;
@@ -430,13 +426,13 @@ function syncToolbar() {
   }
 
   if (btnTouchMode) {
-    const isArrows = touchControlMode === 'arrows';
-    btnTouchMode.setAttribute('aria-pressed', String(isArrows));
-    btnTouchMode.textContent = isArrows ? 'TOUCH: ARROWS' : 'TOUCH: STICK';
+    const isLeft = touchStickSide === 'left';
+    btnTouchMode.setAttribute('aria-pressed', String(isLeft));
+    btnTouchMode.textContent = isLeft ? 'STICK: LEFT' : 'STICK: RIGHT';
   }
   if (touchControlsEl) {
-    touchControlsEl.classList.toggle('touch-mode-stick', touchControlMode === 'stick');
-    touchControlsEl.classList.toggle('touch-mode-arrows', touchControlMode === 'arrows');
+    touchControlsEl.classList.toggle('stick-right', touchStickSide === 'right');
+    touchControlsEl.classList.toggle('stick-left', touchStickSide === 'left');
   }
   if (touchTrim) {
     touchTrim.hidden = controlMode !== 'set';
@@ -468,9 +464,9 @@ function syncToolbar() {
     mobCam.textContent = renderer3d.cameraMode === 'chase' ? 'CAM: CHASE' : 'CAM: FPV';
   }
   if (mobTouch) {
-    const isArrows = touchControlMode === 'arrows';
-    mobTouch.setAttribute('aria-pressed', String(isArrows));
-    mobTouch.textContent = isArrows ? 'TOUCH: ARROWS' : 'TOUCH: STICK';
+    const isLeft = touchStickSide === 'left';
+    mobTouch.setAttribute('aria-pressed', String(isLeft));
+    mobTouch.textContent = isLeft ? 'STICK: LEFT' : 'STICK: RIGHT';
   }
   if (mobMap) {
     mobMap.setAttribute('aria-pressed', String(showMiniMap));
@@ -590,11 +586,11 @@ function toggleControlMode() {
 }
 
 function toggleTouchControlMode() {
-  touchControlMode = touchControlMode === 'stick' ? 'arrows' : 'stick';
-  writeStorage(TOUCH_MODE_KEY, touchControlMode);
+  touchStickSide = touchStickSide === 'right' ? 'left' : 'right';
+  writeStorage(TOUCH_SIDE_KEY, touchStickSide);
   resetTouchStick();
   syncToolbar();
-  showBanner(touchControlMode === 'stick' ? 'TOUCH: VIRTUAL STICK' : 'TOUCH: ARROW BUTTONS', 1.6);
+  showBanner(touchStickSide === 'right' ? 'JOYSTICK: RIGHT SIDE' : 'JOYSTICK: LEFT SIDE', 1.6);
   glCanvas.focus();
 }
 
@@ -2435,7 +2431,7 @@ function resetTouchStick() {
   touchStickY = 0;
   if (touchStickZone) touchStickZone.classList.remove('is-active');
   if (touchStickBase) {
-    touchStickBase.style.left = '64px';
+    touchStickBase.style.left = touchStickSide === 'left' ? '64px' : '104px';
     touchStickBase.style.top = '104px';
   }
   if (touchStickKnob) {
@@ -2445,7 +2441,6 @@ function resetTouchStick() {
 
 if (touchStickZone && touchStickBase && touchStickKnob) {
   touchStickZone.addEventListener('pointerdown', (e) => {
-    if (touchControlMode !== 'stick') return;
     if (stickPointerId !== null) return;
     e.preventDefault();
     sidAudio.ensureContext();
@@ -2490,10 +2485,6 @@ if (touchStickZone && touchStickBase && touchStickKnob) {
   touchStickZone.addEventListener('pointercancel', endStick);
 }
 
-bindTouchHold(touchLeft, 'left');
-bindTouchHold(touchRight, 'right');
-bindTouchHold(touchUp, 'up', () => tapSetSpeed(invertedPitch ? 1 : -1));
-bindTouchHold(touchDown, 'down', () => tapSetSpeed(invertedPitch ? -1 : 1));
 if (touchTrim) {
   touchTrim.addEventListener('pointerdown', (e) => {
     e.preventDefault();

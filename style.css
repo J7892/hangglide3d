@@ -473,13 +473,12 @@ kbd {
     z-index: 8;
   }
 
-  .touch-controls.touch-mode-stick .touch-left,
-  .touch-controls.touch-mode-stick .touch-pitch {
-    display: none;
+  .touch-controls.stick-right {
+    flex-direction: row-reverse;
   }
 
-  .touch-controls.touch-mode-arrows .touch-stick-zone {
-    display: none;
+  .touch-controls.stick-left {
+    flex-direction: row;
   }
 
   .touch-stick-zone {
@@ -494,7 +493,7 @@ kbd {
 
   .touch-stick-base {
     position: absolute;
-    left: 64px;
+    left: 104px;
     top: 104px;
     width: 112px;
     height: 112px;
@@ -506,6 +505,10 @@ kbd {
     opacity: 0.62;
     transition: opacity 0.12s ease, border-color 0.12s ease;
     pointer-events: none;
+  }
+
+  .touch-controls.stick-left .touch-stick-base {
+    left: 64px;
   }
 
   .touch-stick-base::before,

@@ -38,7 +38,7 @@
         <button id="btn-map" type="button" aria-pressed="true">MAP: ON</button>
         <button id="btn-units" type="button">MPH</button>
         <button id="btn-speed" type="button" aria-pressed="false">SPD: 1x</button>
-        <button id="btn-touch-mode" type="button" aria-pressed="false">TOUCH: STICK</button>
+        <button id="btn-touch-mode" type="button" aria-pressed="false">STICK: RIGHT</button>
         <button id="btn-full" type="button" aria-pressed="false">FULL SCREEN</button>
         <button id="btn-sound" type="button" aria-pressed="false">SOUND: ON</button>
         <button id="btn-guide" type="button" aria-label="Pilot Guide">?</button>
@@ -61,22 +61,14 @@
         <button id="mobile-btn-menu" type="button" class="mobile-fab" aria-label="Options Menu">☰</button>
       </div>
 
-      <!-- Mobile Touch Controls (Virtual Analog Stick or Discrete Arrows) -->
-      <div id="touch-controls" class="touch-controls touch-mode-stick" aria-label="Touch game controls">
+      <!-- Mobile Touch Controls (Floating Virtual Analog Stick + Opposite Trim/Go) -->
+      <div id="touch-controls" class="touch-controls stick-right" aria-label="Touch game controls">
         <div id="touch-stick-zone" class="touch-stick-zone" aria-label="Virtual Flight Stick">
           <div id="touch-stick-base" class="touch-stick-base">
             <div id="touch-stick-knob" class="touch-stick-knob"></div>
           </div>
         </div>
-        <div class="touch-cluster touch-left">
-          <button id="touch-left" type="button" class="touch-btn" aria-label="Bank Left">◀</button>
-          <button id="touch-right" type="button" class="touch-btn" aria-label="Bank Right">▶</button>
-        </div>
-        <div class="touch-cluster touch-right">
-          <div class="touch-pitch">
-            <button id="touch-up" type="button" class="touch-btn touch-sm" aria-label="Flare">▲</button>
-            <button id="touch-down" type="button" class="touch-btn touch-sm" aria-label="Dive">▼</button>
-          </div>
+        <div class="touch-cluster touch-actions">
           <button id="touch-trim" type="button" class="touch-btn touch-sm touch-trim" aria-label="Trim Speed">TRIM</button>
           <button id="touch-action" type="button" class="touch-btn touch-go" aria-label="Launch or Start">GO</button>
         </div>
@@ -106,7 +98,7 @@
       </div>
       <div class="mobile-drawer-grid">
         <button id="mob-cam" type="button">CAM: FPV</button>
-        <button id="mob-touch" type="button">TOUCH: STICK</button>
+        <button id="mob-touch" type="button">STICK: RIGHT</button>
         <button id="mob-map" type="button">MAP: ON</button>
         <button id="mob-units" type="button">MPH</button>
         <button id="mob-speed" type="button">SPD: 1x</button>
