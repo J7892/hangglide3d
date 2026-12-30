@@ -74,6 +74,7 @@ export class FlightHud {
       lightningFlash,
       cameraMode,
       isTouchDevice,
+      touchStickSide,
     } = opts;
 
     // Lightning flash screen overlay
@@ -589,12 +590,12 @@ export class FlightHud {
 
     // XCSoar-style Thermal Centering Assistant (fades in when circling)
     if (flying && racer.thermalAssistAlpha > 0.04) {
-      this.drawThermalAssistant(ctx, W, H, level, racer);
+      this.drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice, touchStickSide);
     }
 
     // Top-down Mini XC Map & Breadcrumb Track (Tab / MAP button)
     if (showMiniMap) {
-      this.drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind);
+      this.drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice, touchStickSide);
     }
 
     // Live WGS84 GPS coordinates pill at bottom-left on real-world sites
@@ -626,11 +627,21 @@ export class FlightHud {
     }
   }
 
-  drawThermalAssistant(ctx, W, H, level, racer) {
+  drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice = false, touchStickSide = 'right') {
     const alpha = Math.max(0, Math.min(1, racer.thermalAssistAlpha));
-    const r = 52;
-    const cx = 14 + r + 4;
-    const cy = H - (level.realSite ? 40 : 20) - r;
+    let r = 52;
+    let cx = 14 + r + 4;
+    let cy = H - (level.realSite ? 40 : 20) - r;
+
+    if (isTouchDevice) {
+      const topClear = 128;
+      const stickClear = H <= 460 ? 138 : 168;
+      const bottomClear = touchStickSide === 'left' ? stickClear : 76;
+      const availH = Math.max(58, H - topClear - bottomClear - 18);
+      r = Math.max(28, Math.min(52, Math.floor(availH * 0.48)));
+      cx = 14 + r + 4;
+      cy = Math.max(topClear + r + 14, H - bottomClear - r);
+    }
     const radarRange = level.realSite ? 320 : 175;
 
     ctx.save();
@@ -732,10 +743,20 @@ export class FlightHud {
     ctx.restore();
   }
 
-  drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind) {
-    const size = level.realSite ? 168 : 150;
-    const mx = W - size - 14;
-    const my = H - size - 26;
+  drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice = false, touchStickSide = 'right') {
+    let size = level.realSite ? 168 : 150;
+    let mx = W - size - 14;
+    let my = H - size - 26;
+
+    if (isTouchDevice) {
+      const topClear = 128;
+      const stickClear = H <= 460 ? 138 : 168;
+      const bottomClear = touchStickSide === 'right' ? stickClear : 76;
+      const availH = Math.max(72, H - topClear - bottomClear - 8);
+      size = Math.max(72, Math.min(level.realSite ? 168 : 150, Math.floor(availH)));
+      mx = W - size - 14;
+      my = Math.max(topClear + 4, H - bottomClear - size);
+    }
 
     // Determine map world bounds (1:1 aspect ratio centered cleanly on active waypoints, track & glider)
     const lx = level.realSite ? level.launchX : 0;

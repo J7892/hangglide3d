@@ -2431,8 +2431,9 @@ function resetTouchStick() {
   touchStickY = 0;
   if (touchStickZone) touchStickZone.classList.remove('is-active');
   if (touchStickBase) {
-    touchStickBase.style.left = touchStickSide === 'left' ? '64px' : '104px';
-    touchStickBase.style.top = '104px';
+    const compact = window.innerHeight <= 460;
+    touchStickBase.style.left = touchStickSide === 'left' ? (compact ? '54px' : '60px') : (compact ? '72px' : '96px');
+    touchStickBase.style.top = compact ? '72px' : '96px';
   }
   if (touchStickKnob) {
     touchStickKnob.style.transform = 'translate(-50%, -50%)';
@@ -2522,6 +2523,9 @@ renderOverlay();
 
 const unlockTitleAudio = () => {
   sidAudio.ensureContext();
+  if (screen.orientation?.lock) {
+    screen.orientation.lock('landscape').catch(() => {});
+  }
   if (state === 'title') {
     sidAudio.startTitleMusic();
   }
@@ -2530,6 +2534,20 @@ const unlockTitleAudio = () => {
     window.removeEventListener('keydown', unlockTitleAudio);
   }
 };
+
+// Auto-pause if a mobile user rotates to portrait mid-flight
+const portraitQuery = window.matchMedia?.('(pointer: coarse) and (orientation: portrait)');
+if (portraitQuery) {
+  const onPortraitChange = () => {
+    if (portraitQuery.matches && state === 'playing') {
+      togglePause();
+    }
+    resetTouchStick();
+    renderer3d.resize();
+    hud.resize();
+  };
+  portraitQuery.addEventListener?.('change', onPortraitChange);
+}
 window.addEventListener('pointerdown', unlockTitleAudio, { passive: true });
 window.addEventListener('keydown', unlockTitleAudio, { passive: true });
 
@@ -2697,6 +2715,7 @@ function loop(now) {
     lightningFlash,
     cameraMode: renderer3d.cameraMode,
     isTouchDevice,
+    touchStickSide,
   });
 
   requestAnimationFrame(loop);
