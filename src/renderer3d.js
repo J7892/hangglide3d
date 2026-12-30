@@ -92,6 +92,7 @@ export class Renderer3D {
     this.ridgeWispMeshes = [];
     this.windSocks = [];
     this.pylonRings = [];
+    this.ambientGliders = [];
     this.lightningMesh = null;
     this.impactPuffMeshes = [];
     this.splashRings = [];
@@ -224,6 +225,7 @@ export class Renderer3D {
     this.ridgeWispMeshes = [];
     this.windSocks = [];
     this.pylonRings = [];
+    this.ambientGliders = [];
     this.impactPuffMeshes = [];
     this.splashRings = [];
 
@@ -313,6 +315,65 @@ export class Renderer3D {
 
     // 8. Windward Ridge Lift Wisps around mountains
     this.buildRidgeWisps(level);
+
+    // 9. Ambient NPC hang gliders & paragliders (real-world soaring sites only; excluded from procedural & 3D cities)
+    if (level.realSite && !level.realSite.meta?.hasBuildings) {
+      this.buildAmbientGliders(level);
+    }
+  }
+
+  buildAmbientGliders(level) {
+    const palettes = [
+      { type: 'para', main: 0x2b8cbe, accent: 0xf7c948 },
+      { type: 'hang', main: 0x38a169, accent: 0xf6e05e },
+      { type: 'para', main: 0xe66a2e, accent: 0xf4f1ea },
+      { type: 'hang', main: 0x7c5fd4, accent: 0x67b6bd },
+      { type: 'para', main: 0xd64550, accent: 0xf7c948 },
+    ];
+
+    const fx = -Math.sin(level.launchYaw || 0);
+    const fz = -Math.cos(level.launchYaw || 0);
+    const rx = Math.cos(level.launchYaw || 0);
+    const rz = -Math.sin(level.launchYaw || 0);
+
+    // Place 5 ambient NPC flyers around the launch ridge, mid-valley, and near TP1/LZ
+    const anchors = [
+      { x: level.launchX + fx * 650 + rx * 420, z: level.launchZ + fz * 650 + rz * 420, pattern: 'circle', altRel: 0.92 },
+      { x: level.launchX + fx * 1150 - rx * 540, z: level.launchZ + fz * 1150 - rz * 540, pattern: 'ridge', altRel: 0.85 },
+      { x: (level.launchX + level.pylonX) * 0.5 + rx * 380, z: (level.launchZ + level.pylonZ) * 0.5 + rz * 380, pattern: 'circle', altRel: 0.78 },
+      { x: (level.launchX + level.finishX) * 0.5 - rx * 340, z: (level.launchZ + level.finishZ) * 0.5 - rz * 340, pattern: 'ridge', altRel: 0.70 },
+      { x: level.pylonX - fx * 420, z: level.pylonZ - fz * 420, pattern: 'circle', altRel: 0.74 },
+    ];
+
+    const maxFlightY = level.maxFlightY || 1800;
+    anchors.forEach((a, i) => {
+      const pal = palettes[i % palettes.length];
+      const mesh = createThirdPersonWing(pal.type, pal.main, pal.accent);
+      mesh.scale.setScalar(1.35);
+      mesh.rotation.order = 'YXZ';
+      this.worldGroup.add(mesh);
+
+      const groundY = sampleTerrainHeight(a.x, a.z, level);
+      const baseY = Math.min(
+        maxFlightY - 120,
+        Math.max(groundY + 135, (level.launchY || 450) * a.altRel)
+      );
+
+      this.ambientGliders.push({
+        mesh,
+        cx: a.x,
+        cz: a.z,
+        baseY,
+        altAmp: 55 + (i % 3) * 28,
+        pattern: a.pattern,
+        rx: a.pattern === 'circle' ? 250 + (i % 3) * 95 : 520 + (i % 2) * 180,
+        rz: a.pattern === 'circle' ? 250 + (i % 3) * 95 : 320,
+        axisYaw: (level.launchYaw || 0) + (i % 2 === 0 ? 0.35 : -0.45),
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: a.pattern === 'circle' ? 0.24 + (i % 3) * 0.04 : 0.14 + (i % 2) * 0.03,
+        phase: i * 1.45 + Math.random() * 1.5,
+      });
+    });
   }
 
   buildTerrainMesh(level) {
@@ -1711,6 +1772,56 @@ export class Renderer3D {
     for (const pr of this.pylonRings) {
       pr.orb.rotation.y += dt * 1.4;
       pr.ring.position.y = pr.baseY + Math.sin(elapsed * 2.2) * 3.5;
+    }
+
+    // 6b. Ambient NPC hang gliders & paragliders on real-world soaring sites
+    if (this.ambientGliders.length > 0) {
+      const maxY = (level.maxFlightY || 1800) - 70;
+      const samplePos = (npc, t) => {
+        if (npc.pattern === 'circle') {
+          const ang = t * npc.dir;
+          return {
+            x: npc.cx + Math.cos(ang) * npc.rx,
+            z: npc.cz + Math.sin(ang) * npc.rz,
+          };
+        }
+        const lx = Math.sin(t) * npc.rx;
+        const lz = Math.sin(t * 2) * npc.rz * 0.42;
+        const ca = Math.cos(npc.axisYaw);
+        const sa = Math.sin(npc.axisYaw);
+        return {
+          x: npc.cx + lx * ca - lz * sa,
+          z: npc.cz + lx * sa + lz * ca,
+        };
+      };
+
+      for (const npc of this.ambientGliders) {
+        const t = elapsed * npc.speed + npc.phase;
+        const p0 = samplePos(npc, t);
+        const p1 = samplePos(npc, t + 0.04);
+        const p2 = samplePos(npc, t + 0.08);
+        const vx = p1.x - p0.x;
+        const vz = p1.z - p0.z;
+        const yaw = Math.atan2(-vx, -vz);
+
+        let bank = npc.pattern === 'circle' ? npc.dir * 0.44 : 0;
+        if (npc.pattern !== 'circle') {
+          const yawNext = Math.atan2(-(p2.x - p1.x), -(p2.z - p1.z));
+          let dYaw = yawNext - yaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          bank = Math.max(-0.55, Math.min(0.55, -dYaw * 6.5));
+        }
+
+        const groundY = sampleTerrainHeight(p0.x, p0.z, level);
+        const targetY = npc.baseY + Math.sin(elapsed * 0.16 + npc.phase) * npc.altAmp;
+        const y = Math.min(maxY, Math.max(groundY + 95, targetY));
+
+        npc.mesh.position.set(p0.x, y, p0.z);
+        npc.mesh.rotation.y = yaw;
+        npc.mesh.rotation.z = -bank;
+        npc.mesh.rotation.x = 0.03;
+      }
     }
 
     // 7. Lightning bolt fade
