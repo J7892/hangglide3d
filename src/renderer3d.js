@@ -1312,7 +1312,7 @@ export class Renderer3D {
   }
 
   buildRockiesHorizon(level) {
-    // Distant curved western horizon panorama of the Canadian Rockies & Alberta Foothills
+    // Subtle, naked-eye-scale western horizon panorama of the Canadian Rockies (~80 km west of Calgary)
     const isGolden = level.timeOfDay === 'golden';
     const W = 2048;
     const H = 512;
@@ -1322,83 +1322,106 @@ export class Renderer3D {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
 
-    // Deterministic jagged Rockies profile (higher in the west/WSW center, tapering into foothills at N & S ends)
+    // Deterministic 1D value noise + ridged multi-octave fractal for sharp, irregular alpine peaks (never flat-topped)
+    const hash1 = (n) => {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    };
+    const vnoise = (x) => {
+      const i = Math.floor(x);
+      const f = x - i;
+      const u = f * f * (3 - 2 * f);
+      return hash1(i) * (1 - u) + hash1(i + 1) * u;
+    };
+    const ridgedFbm = (x) => {
+      let sum = 0;
+      let amp = 0.52;
+      let freq = 1.0;
+      let norm = 0;
+      for (let o = 0; o < 5; o++) {
+        const n = vnoise(x * freq + o * 17.3);
+        const ridge = 1.0 - Math.abs(n * 2.0 - 1.0);
+        sum += ridge * ridge * amp;
+        norm += amp;
+        freq *= 2.15;
+        amp *= 0.48;
+      }
+      return sum / norm;
+    };
+
     const ridgeY = new Float32Array(W);
     for (let x = 0; x < W; x++) {
-      const u = x / (W - 1); // 0 = SSW, 0.5 = due West, 1 = NNW
-      const env = Math.pow(Math.sin(u * Math.PI), 0.55); // Taper smoothly at ends
-      // Sawtooth & multi-harmonic Front Range peaks (Yamnuska, Moose Mtn, Kananaskis silhouettes)
-      const p1 = Math.abs(Math.sin(u * Math.PI * 11.0 + 0.4));
-      const p2 = Math.abs(Math.sin(u * Math.PI * 23.0 + 1.9)) * 0.48;
-      const p3 = Math.abs(Math.sin(u * Math.PI * 47.0 + 0.7)) * 0.22;
-      const p4 = Math.sin(u * Math.PI * 5.0 - 0.3) * 0.18 + 0.18;
-      const rawH = Math.min(1, (0.28 + p1 * 0.42 + p2 * 0.36 + p3 * 0.24 + p4) * env);
-      ridgeY[x] = H * (0.92 - rawH * 0.74);
+      const u = x / (W - 1);
+      // Taper softly at NNW and SSW ends; keep peaks well below top of canvas so zero flat clipping occurs
+      const env = Math.pow(Math.sin(u * Math.PI), 0.65);
+      const macro = 0.55 + 0.45 * vnoise(u * 5.2 + 1.4);
+      const detail = ridgedFbm(u * 14.5 + 3.1);
+      const peakFrac = (0.14 + detail * 0.72 * macro) * env;
+      ridgeY[x] = H * (0.95 - peakFrac * 0.68);
     }
 
-    // 1) Main Canadian Rockies Front Range silhouette
+    // 1) Subtle, hazy distant Canadian Rockies range
     ctx.beginPath();
     ctx.moveTo(0, H);
     for (let x = 0; x < W; x += 2) ctx.lineTo(x, ridgeY[x]);
     ctx.lineTo(W, H);
     ctx.closePath();
 
-    const rockGrad = ctx.createLinearGradient(0, H * 0.18, 0, H);
+    const rockGrad = ctx.createLinearGradient(0, H * 0.28, 0, H);
     if (isGolden) {
-      rockGrad.addColorStop(0.0, 'rgba(138, 118, 148, 0.94)');
-      rockGrad.addColorStop(0.45, 'rgba(116, 108, 138, 0.92)');
-      rockGrad.addColorStop(0.82, 'rgba(182, 146, 138, 0.85)');
+      rockGrad.addColorStop(0.0, 'rgba(134, 114, 146, 0.76)');
+      rockGrad.addColorStop(0.5, 'rgba(156, 128, 142, 0.64)');
+      rockGrad.addColorStop(0.84, 'rgba(208, 162, 138, 0.42)');
       rockGrad.addColorStop(1.0, 'rgba(232, 184, 150, 0.0)');
     } else {
-      rockGrad.addColorStop(0.0, 'rgba(92, 116, 146, 0.94)');
-      rockGrad.addColorStop(0.45, 'rgba(104, 132, 162, 0.92)');
-      rockGrad.addColorStop(0.82, 'rgba(148, 178, 206, 0.82)');
+      rockGrad.addColorStop(0.0, 'rgba(116, 142, 174, 0.78)');
+      rockGrad.addColorStop(0.5, 'rgba(136, 164, 194, 0.64)');
+      rockGrad.addColorStop(0.84, 'rgba(162, 196, 224, 0.38)');
       rockGrad.addColorStop(1.0, 'rgba(166, 210, 242, 0.0)');
     }
     ctx.fillStyle = rockGrad;
     ctx.fill();
 
-    // 2) Crisp snow-capped ridges, sunlit eastern faces & alpine glacial couloirs
+    // 2) Delicate snow-dusted upper ridges & subtle shaded/sunlit facets (not a thick ribbon)
     ctx.save();
     ctx.clip();
-    for (let x = 4; x < W - 4; x += 3) {
+    for (let x = 2; x < W - 2; x += 2) {
       const y = ridgeY[x];
-      const slope = ridgeY[x + 3] - ridgeY[x - 3]; // Sunlit vs shaded facets
-      const peakElev = (H * 0.92 - y) / (H * 0.74);
-      if (peakElev < 0.34) continue;
-      const snowDepth = (peakElev - 0.3) * 125 + (slope > 0 ? 22 : -8);
-      if (snowDepth <= 4) continue;
-      ctx.fillStyle = isGolden
-        ? slope > 0
-          ? 'rgba(255, 224, 198, 0.72)'
-          : 'rgba(218, 182, 192, 0.32)'
-        : slope > 0
-          ? 'rgba(246, 250, 255, 0.82)'
-          : 'rgba(196, 216, 236, 0.38)';
-      ctx.fillRect(x, y, 3, Math.min(snowDepth, H - y));
+      const slope = ridgeY[x + 2] - ridgeY[x - 2];
+      const peakElev = (H * 0.95 - y) / (H * 0.68);
+      if (peakElev < 0.36) continue;
+      const snowH = Math.min(34, (peakElev - 0.32) * 58 + (slope > 0 ? 7 : -3));
+      if (snowH <= 2) continue;
+      const grad = ctx.createLinearGradient(x, y, x, y + snowH);
+      if (isGolden) {
+        grad.addColorStop(0, slope > 0 ? 'rgba(255, 226, 206, 0.56)' : 'rgba(196, 166, 182, 0.24)');
+        grad.addColorStop(1, 'rgba(255, 226, 206, 0.0)');
+      } else {
+        grad.addColorStop(0, slope > 0 ? 'rgba(244, 249, 255, 0.68)' : 'rgba(196, 218, 238, 0.26)');
+        grad.addColorStop(1, 'rgba(244, 249, 255, 0.0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, 2, snowH);
     }
     ctx.restore();
 
-    // 3) Foreground rolling Alberta Foothills layer
+    // 3) Soft distant Foothills shelf blending into western prairie horizon
     ctx.beginPath();
     ctx.moveTo(0, H);
     for (let x = 0; x < W; x += 4) {
       const u = x / (W - 1);
-      const env = Math.pow(Math.sin(u * Math.PI), 0.45);
-      const hill =
-        (0.22 + 0.14 * Math.sin(u * Math.PI * 7 + 1.1) + 0.08 * Math.cos(u * Math.PI * 17)) * env;
-      ctx.lineTo(x, H * (0.94 - hill * 0.55));
+      const env = Math.pow(Math.sin(u * Math.PI), 0.5);
+      const hill = (0.12 + 0.16 * vnoise(u * 9.5 + 4.2)) * env;
+      ctx.lineTo(x, H * (0.96 - hill * 0.42));
     }
     ctx.lineTo(W, H);
     ctx.closePath();
-    const footGrad = ctx.createLinearGradient(0, H * 0.62, 0, H);
+    const footGrad = ctx.createLinearGradient(0, H * 0.72, 0, H);
     if (isGolden) {
-      footGrad.addColorStop(0.0, 'rgba(126, 114, 128, 0.78)');
-      footGrad.addColorStop(0.7, 'rgba(176, 146, 134, 0.62)');
+      footGrad.addColorStop(0.0, 'rgba(148, 126, 134, 0.45)');
       footGrad.addColorStop(1.0, 'rgba(232, 184, 150, 0.0)');
     } else {
-      footGrad.addColorStop(0.0, 'rgba(108, 138, 148, 0.78)');
-      footGrad.addColorStop(0.7, 'rgba(150, 182, 204, 0.6)');
+      footGrad.addColorStop(0.0, 'rgba(128, 158, 178, 0.44)');
       footGrad.addColorStop(1.0, 'rgba(166, 210, 242, 0.0)');
     }
     ctx.fillStyle = footGrad;
@@ -1408,10 +1431,10 @@ export class Renderer3D {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
 
-    // Curved arc along the western horizon (-X = theta 1.5*PI), far outside the flyable terrain
-    const radius = 18500;
-    const height = 2700;
-    const arc = Math.PI * 0.94; // ~170° sweep from SSW through West to NNW
+    // Realistic naked-eye angular height (~2.2–2.8° above the western horizon)
+    const radius = 20000;
+    const height = 1180;
+    const arc = Math.PI * 0.92;
     const thetaStart = Math.PI * 1.5 - arc * 0.5;
     const geo = new THREE.CylinderGeometry(radius, radius, height, 64, 1, true, thetaStart, arc);
     const mat = new THREE.MeshBasicMaterial({
@@ -1422,7 +1445,7 @@ export class Renderer3D {
       fog: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(0, height * 0.42 - 120, 0);
+    mesh.position.set(0, height * 0.44 - 30, 0);
     this.worldGroup.add(mesh);
   }
 
