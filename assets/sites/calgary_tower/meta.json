@@ -13,6 +13,7 @@
   "worldMaxH": 267.9,
   "speedScale": 0.45,
   "hasBuildings": true,
+  "horizonRange": "rockies",
   "landmark": {
     "type": "calgary_tower",
     "x": 1170.2,

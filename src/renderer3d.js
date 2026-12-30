@@ -278,6 +278,9 @@ export class Renderer3D {
         this.buildLandmark(extraLm);
       }
     }
+    if (level.realSite?.meta?.horizonRange === 'rockies') {
+      this.buildRockiesHorizon(level);
+    }
 
     // 2. Lakes & Shoreline Towns (valley / alpine courses)
     this.buildLakes(level);
@@ -1306,6 +1309,121 @@ export class Renderer3D {
 
       this.worldGroup.add(dome);
     }
+  }
+
+  buildRockiesHorizon(level) {
+    // Distant curved western horizon panorama of the Canadian Rockies & Alberta Foothills
+    const isGolden = level.timeOfDay === 'golden';
+    const W = 2048;
+    const H = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+
+    // Deterministic jagged Rockies profile (higher in the west/WSW center, tapering into foothills at N & S ends)
+    const ridgeY = new Float32Array(W);
+    for (let x = 0; x < W; x++) {
+      const u = x / (W - 1); // 0 = SSW, 0.5 = due West, 1 = NNW
+      const env = Math.pow(Math.sin(u * Math.PI), 0.55); // Taper smoothly at ends
+      // Sawtooth & multi-harmonic Front Range peaks (Yamnuska, Moose Mtn, Kananaskis silhouettes)
+      const p1 = Math.abs(Math.sin(u * Math.PI * 11.0 + 0.4));
+      const p2 = Math.abs(Math.sin(u * Math.PI * 23.0 + 1.9)) * 0.48;
+      const p3 = Math.abs(Math.sin(u * Math.PI * 47.0 + 0.7)) * 0.22;
+      const p4 = Math.sin(u * Math.PI * 5.0 - 0.3) * 0.18 + 0.18;
+      const rawH = Math.min(1, (0.28 + p1 * 0.42 + p2 * 0.36 + p3 * 0.24 + p4) * env);
+      ridgeY[x] = H * (0.92 - rawH * 0.74);
+    }
+
+    // 1) Main Canadian Rockies Front Range silhouette
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x < W; x += 2) ctx.lineTo(x, ridgeY[x]);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+
+    const rockGrad = ctx.createLinearGradient(0, H * 0.18, 0, H);
+    if (isGolden) {
+      rockGrad.addColorStop(0.0, 'rgba(138, 118, 148, 0.94)');
+      rockGrad.addColorStop(0.45, 'rgba(116, 108, 138, 0.92)');
+      rockGrad.addColorStop(0.82, 'rgba(182, 146, 138, 0.85)');
+      rockGrad.addColorStop(1.0, 'rgba(232, 184, 150, 0.0)');
+    } else {
+      rockGrad.addColorStop(0.0, 'rgba(92, 116, 146, 0.94)');
+      rockGrad.addColorStop(0.45, 'rgba(104, 132, 162, 0.92)');
+      rockGrad.addColorStop(0.82, 'rgba(148, 178, 206, 0.82)');
+      rockGrad.addColorStop(1.0, 'rgba(166, 210, 242, 0.0)');
+    }
+    ctx.fillStyle = rockGrad;
+    ctx.fill();
+
+    // 2) Crisp snow-capped ridges, sunlit eastern faces & alpine glacial couloirs
+    ctx.save();
+    ctx.clip();
+    for (let x = 4; x < W - 4; x += 3) {
+      const y = ridgeY[x];
+      const slope = ridgeY[x + 3] - ridgeY[x - 3]; // Sunlit vs shaded facets
+      const peakElev = (H * 0.92 - y) / (H * 0.74);
+      if (peakElev < 0.34) continue;
+      const snowDepth = (peakElev - 0.3) * 125 + (slope > 0 ? 22 : -8);
+      if (snowDepth <= 4) continue;
+      ctx.fillStyle = isGolden
+        ? slope > 0
+          ? 'rgba(255, 224, 198, 0.72)'
+          : 'rgba(218, 182, 192, 0.32)'
+        : slope > 0
+          ? 'rgba(246, 250, 255, 0.82)'
+          : 'rgba(196, 216, 236, 0.38)';
+      ctx.fillRect(x, y, 3, Math.min(snowDepth, H - y));
+    }
+    ctx.restore();
+
+    // 3) Foreground rolling Alberta Foothills layer
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x < W; x += 4) {
+      const u = x / (W - 1);
+      const env = Math.pow(Math.sin(u * Math.PI), 0.45);
+      const hill =
+        (0.22 + 0.14 * Math.sin(u * Math.PI * 7 + 1.1) + 0.08 * Math.cos(u * Math.PI * 17)) * env;
+      ctx.lineTo(x, H * (0.94 - hill * 0.55));
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    const footGrad = ctx.createLinearGradient(0, H * 0.62, 0, H);
+    if (isGolden) {
+      footGrad.addColorStop(0.0, 'rgba(126, 114, 128, 0.78)');
+      footGrad.addColorStop(0.7, 'rgba(176, 146, 134, 0.62)');
+      footGrad.addColorStop(1.0, 'rgba(232, 184, 150, 0.0)');
+    } else {
+      footGrad.addColorStop(0.0, 'rgba(108, 138, 148, 0.78)');
+      footGrad.addColorStop(0.7, 'rgba(150, 182, 204, 0.6)');
+      footGrad.addColorStop(1.0, 'rgba(166, 210, 242, 0.0)');
+    }
+    ctx.fillStyle = footGrad;
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+
+    // Curved arc along the western horizon (-X = theta 1.5*PI), far outside the flyable terrain
+    const radius = 18500;
+    const height = 2700;
+    const arc = Math.PI * 0.94; // ~170° sweep from SSW through West to NNW
+    const thetaStart = Math.PI * 1.5 - arc * 0.5;
+    const geo = new THREE.CylinderGeometry(radius, radius, height, 64, 1, true, thetaStart, arc);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      fog: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, height * 0.42 - 120, 0);
+    this.worldGroup.add(mesh);
   }
 
   buildLaunchPad(level) {
