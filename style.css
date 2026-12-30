@@ -363,6 +363,31 @@ button[aria-pressed="true"] {
   letter-spacing: 0.05em;
 }
 
+.menu-cta-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.menu-cta-row .overlay-cta {
+  flex: 1.6;
+  margin-top: 0;
+}
+
+.menu-cta-row .menu-workshop-btn {
+  flex: 0.9;
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  border-color: rgba(103, 182, 189, 0.7);
+  color: var(--c64-cyan);
+  padding: 8px 12px;
+}
+
+.menu-cta-row .menu-workshop-btn:hover {
+  background: rgba(103, 182, 189, 0.16);
+}
+
 .overlay-cta {
   margin-top: 10px;
   padding: 9px 16px;

@@ -851,12 +851,23 @@ function renderOverlay() {
     grid.appendChild(rightCol);
     overlayBody.appendChild(grid);
 
+    const ctaRow = document.createElement('div');
+    ctaRow.className = 'menu-cta-row';
+
     const cta = document.createElement('button');
     cta.type = 'button';
     cta.className = 'overlay-cta';
     cta.textContent = 'START FLIGHT (SPACE / ENTER)';
     cta.addEventListener('click', startNewGame);
-    overlayBody.appendChild(cta);
+    ctaRow.appendChild(cta);
+
+    const shopLink = document.createElement('a');
+    shopLink.className = 'toolbar-link menu-workshop-btn';
+    shopLink.href = './workshop.html';
+    shopLink.textContent = 'GLIDER WORKSHOP';
+    ctaRow.appendChild(shopLink);
+
+    overlayBody.appendChild(ctaRow);
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
