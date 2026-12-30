@@ -1097,6 +1097,10 @@ export class Renderer3D {
 
   buildLaunchPad(level) {
     if (level.realSite) {
+      if (level.realSite.meta?.skyLaunch) {
+        // Elevated mid-air sky launch (no ground ramp)
+        return;
+      }
       if (level.realSite.meta?.landmark) {
         // Landmark rooftop launch (e.g. CN Tower EdgeWalk): place a windsock on the rim beside launch
         const fx = -Math.sin(level.launchYaw);
