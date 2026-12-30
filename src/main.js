@@ -872,7 +872,7 @@ function renderOverlay() {
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
-    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE';
+    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v48';
     overlayBody.appendChild(hint);
   } else if (state === 'paused') {
     overlayTitle.textContent = 'PAUSED';

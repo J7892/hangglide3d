@@ -222,9 +222,12 @@ function checkLandmarkCollision(racer, lm) {
       const halfW = 96 * Math.sqrt(Math.max(0, 1 - t * t)) * s;
       if (Math.abs(dx) <= halfW + pad) return 'CRASHED INTO ROGERS CENTRE!';
     }
-    // Open bowl: outer stadium wall (r >= 74s) crashes; field floor is handled below as a landable surface!
-    if (h <= 46 && r >= 74 * s - pad) {
-      return 'CRASHED INTO ROGERS CENTRE!';
+    // Open bowl: match the sloped inner seating wall (66m at field -> 86m at top rim) with generous clearance
+    if (h <= 46 && h > 9) {
+      const innerBowlR = (66 + (Math.max(0, h - 7) / 39) * 20) * s;
+      if (r >= innerBowlR + 3) {
+        return 'CRASHED INTO ROGERS CENTRE!';
+      }
     }
     return null;
   }
@@ -769,7 +772,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         if (lm.type === 'rogers_centre') {
           const s = lm.scale || 0.884;
           const dist = Math.hypot(racer.x - lm.x, racer.z - lm.z);
-          if (dist < 68 * s) {
+          if (dist < 72 * s) {
             terrainY = lm.y + 8.3 * s;
             onSkydomeField = true;
           }
