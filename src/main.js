@@ -2534,14 +2534,20 @@ const unlockTitleAudio = () => {
   if (screen.orientation?.lock) {
     screen.orientation.lock('landscape').catch(() => {});
   }
-  if (state === 'title') {
+  if (state === 'title' && !sidAudio.musicTimer && !sidAudio.muted) {
     sidAudio.startTitleMusic();
   }
-  if (sidAudio.ctx && sidAudio.ctx.state === 'running') {
-    window.removeEventListener('pointerdown', unlockTitleAudio);
-    window.removeEventListener('keydown', unlockTitleAudio);
-  }
 };
+// iPadOS Safari requires touchend/click (not just pointerdown) and may re-interrupt audio after app switches
+window.addEventListener('pointerdown', unlockTitleAudio, { passive: true });
+window.addEventListener('touchend', unlockTitleAudio, { passive: true });
+window.addEventListener('click', unlockTitleAudio, { passive: true });
+window.addEventListener('keydown', unlockTitleAudio, { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && sidAudio.ctx && sidAudio.ctx.state !== 'running') {
+    sidAudio.ensureContext();
+  }
+});
 
 // Auto-pause if a mobile user rotates to portrait mid-flight
 const portraitQuery = window.matchMedia?.('(pointer: coarse) and (orientation: portrait)');
@@ -2556,8 +2562,6 @@ if (portraitQuery) {
   };
   portraitQuery.addEventListener?.('change', onPortraitChange);
 }
-window.addEventListener('pointerdown', unlockTitleAudio, { passive: true });
-window.addEventListener('keydown', unlockTitleAudio, { passive: true });
 
 // Fixed-timestep animation loop
 const MAX_SUB_DT = 1 / 120;

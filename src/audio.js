@@ -6,11 +6,20 @@ class FlightAudio {
     this.master = null;
     this.noiseBuffer = null;
     this.muted = false;
+    this.unlocked = false;
     this.musicTimer = null;
     this.musicStep = 0;
   }
 
   ensureContext() {
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {
+      // Ignore on browsers without AudioSession API
+    }
+
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return false;
@@ -20,8 +29,24 @@ class FlightAudio {
       this.master.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer();
     }
-    if (this.ctx.state === 'suspended') {
+
+    // Handle both 'suspended' and iOS/iPadOS WebKit's 'interrupted' state
+    if (this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
+    }
+
+    // One-shot silent buffer unlock for iPadOS / iOS Safari WebKit
+    if (!this.unlocked) {
+      try {
+        const silent = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(this.ctx.destination);
+        src.start(0);
+        this.unlocked = true;
+      } catch {
+        // Retry on next gesture
+      }
     }
     return true;
   }
