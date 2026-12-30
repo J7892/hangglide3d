@@ -821,7 +821,7 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
         if ((onSkydomeField || slope < 0.24) && racer.stallTimer <= 0 && racer.vy > -12) {
           racer.landingReport = evaluateLanding(racer, level, wind);
           if (onSkydomeField) {
-            racer.landingReport.grade = 'HOME RUN LANDING!';
+            racer.landingReport.grade = 'HOME RUN!';
             racer.landingReport.detail = `ROGERS CENTRE FIELD · ${racer.landingReport.detail}`;
           }
           racer.y = terrainY + 3.0;
