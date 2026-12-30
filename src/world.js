@@ -357,7 +357,7 @@ export const COURSES = [
       startThermals: 9,
       extraThermals: 12,
       thermalRate: 2.0,
-      stormCount: 3,
+      stormCount: 0,
       skyTop: 0x163d82,
       skyHorizon: 0xa6cff0,
       fogColor: 0xbcd1e3,
@@ -381,7 +381,7 @@ export const COURSES = [
       startThermals: 6,
       extraThermals: 8,
       thermalRate: 2.0,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x13427e,
       skyHorizon: 0x9fd0ee,
       fogColor: 0xbcd6e6,
@@ -405,7 +405,7 @@ export const COURSES = [
       startThermals: 6,
       extraThermals: 8,
       thermalRate: 2.0,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x16428c,
       skyHorizon: 0xa4d2f2,
       fogColor: 0xc2d8ea,
@@ -429,7 +429,7 @@ export const COURSES = [
       startThermals: 7,
       extraThermals: 9,
       thermalRate: 2.1,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x104a96,
       skyHorizon: 0x9cdbf2,
       fogColor: 0xbdd9ea,
@@ -453,7 +453,7 @@ export const COURSES = [
       startThermals: 8,
       extraThermals: 10,
       thermalRate: 2.4,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x143e84,
       skyHorizon: 0x9ecdf0,
       fogColor: 0xbfd4e6,
@@ -477,7 +477,7 @@ export const COURSES = [
       startThermals: 8,
       extraThermals: 10,
       thermalRate: 2.4,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x143d82,
       skyHorizon: 0xa2cef0,
       fogColor: 0xc2d5e6,
@@ -501,7 +501,7 @@ export const COURSES = [
       startThermals: 8,
       extraThermals: 10,
       thermalRate: 2.4,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x1a428a,
       skyHorizon: 0xaad0ee,
       fogColor: 0xc6d5e4,
@@ -525,7 +525,7 @@ export const COURSES = [
       startThermals: 8,
       extraThermals: 10,
       thermalRate: 2.4,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x124b94,
       skyHorizon: 0x9cd8f0,
       fogColor: 0xbdd8e6,
@@ -549,7 +549,7 @@ export const COURSES = [
       startThermals: 8,
       extraThermals: 10,
       thermalRate: 2.4,
-      stormCount: 2,
+      stormCount: 0,
       skyTop: 0x15448e,
       skyHorizon: 0xa6d2f2,
       fogColor: 0xc2d8ea,
@@ -1198,7 +1198,8 @@ export function buildLevel(
 
     const clouds = [];
     const totalClouds = def.cloudCount || 36;
-    const stormTarget = Math.max(1, Math.min(6, def.stormCount + diff.stormDelta));
+    // No storm clouds or lightning on real-world and 3D city sites
+    const stormTarget = 0;
     const tempReal = { realSite: realSiteData };
     for (let i = 0; i < totalClouds; i++) {
       const cx = Math.round((Math.random() - 0.5) * realSiteData.worldSpan * 0.72);
