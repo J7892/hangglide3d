@@ -2692,6 +2692,20 @@ function loop(now) {
     showRemote: showOpp,
   });
 
+  let touchBounds = null;
+  if (isTouchDevice && hudCanvas && touchStickZone) {
+    const cRect = hudCanvas.getBoundingClientRect();
+    const sRect = touchStickZone.getBoundingClientRect();
+    const stickTop = sRect.height > 0 ? sRect.top - cRect.top - 8 : cRect.height - 156;
+    const actEl = touchControlsEl?.querySelector('.touch-actions');
+    const aRect = actEl ? actEl.getBoundingClientRect() : null;
+    const actTop = aRect && aRect.height > 0 ? aRect.top - cRect.top - 10 : cRect.height - 76;
+    touchBounds =
+      touchStickSide === 'right'
+        ? { leftLimitY: actTop, rightLimitY: stickTop }
+        : { leftLimitY: stickTop, rightLimitY: actTop };
+  }
+
   hud.render({
     state,
     level,
@@ -2716,6 +2730,7 @@ function loop(now) {
     cameraMode: renderer3d.cameraMode,
     isTouchDevice,
     touchStickSide,
+    touchBounds,
   });
 
   requestAnimationFrame(loop);

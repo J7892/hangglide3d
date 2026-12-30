@@ -75,6 +75,7 @@ export class FlightHud {
       cameraMode,
       isTouchDevice,
       touchStickSide,
+      touchBounds,
     } = opts;
 
     // Lightning flash screen overlay
@@ -572,7 +573,7 @@ export class FlightHud {
       ctx.font = '700 11px ui-monospace, monospace';
       ctx.fillStyle = '#67b6bd';
       const hint = isTouchDevice
-        ? 'LEFT THUMB TO FLY   DRAG SKY TO LOOK AROUND'
+        ? `${touchStickSide === 'left' ? 'LEFT' : 'RIGHT'} THUMB TO FLY   DRAG SKY TO LOOK AROUND`
         : controlMode === 'set'
           ? '←/→ BANK   ↑/↓ SET SPEED   T: TRIM   V: CAMERA'
           : invertedPitch
@@ -590,12 +591,12 @@ export class FlightHud {
 
     // XCSoar-style Thermal Centering Assistant (fades in when circling)
     if (flying && racer.thermalAssistAlpha > 0.04) {
-      this.drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice, touchStickSide);
+      this.drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice, touchStickSide, touchBounds);
     }
 
     // Top-down Mini XC Map & Breadcrumb Track (Tab / MAP button)
     if (showMiniMap) {
-      this.drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice, touchStickSide);
+      this.drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice, touchStickSide, touchBounds);
     }
 
     // Live WGS84 GPS coordinates pill at bottom-left on real-world sites
@@ -627,20 +628,24 @@ export class FlightHud {
     }
   }
 
-  drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice = false, touchStickSide = 'right') {
+  drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice = false, touchStickSide = 'right', touchBounds = null) {
     const alpha = Math.max(0, Math.min(1, racer.thermalAssistAlpha));
     let r = 52;
     let cx = 14 + r + 4;
     let cy = H - (level.realSite ? 40 : 20) - r;
 
     if (isTouchDevice) {
-      const topClear = 128;
-      const stickClear = H <= 460 ? 138 : 168;
-      const bottomClear = touchStickSide === 'left' ? stickClear : 76;
-      const availH = Math.max(58, H - topClear - bottomClear - 18);
-      r = Math.max(28, Math.min(52, Math.floor(availH * 0.48)));
+      const topClear = H <= 420 ? 102 : 124;
+      const limitY =
+        touchBounds?.leftLimitY ??
+        (H - (touchStickSide === 'left' ? (H <= 460 ? 156 : 184) : 84));
+      const availH = Math.max(48, limitY - topClear - 18);
+      r = Math.max(24, Math.min(52, Math.floor(availH * 0.48)));
       cx = 14 + r + 4;
-      cy = Math.max(topClear + r + 14, H - bottomClear - r);
+      cy = limitY - r;
+      if (cy - r - 14 < topClear) {
+        cy = topClear + r + 14;
+      }
     }
     const radarRange = level.realSite ? 320 : 175;
 
@@ -743,19 +748,23 @@ export class FlightHud {
     ctx.restore();
   }
 
-  drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice = false, touchStickSide = 'right') {
+  drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice = false, touchStickSide = 'right', touchBounds = null) {
     let size = level.realSite ? 168 : 150;
     let mx = W - size - 14;
     let my = H - size - 26;
 
     if (isTouchDevice) {
-      const topClear = 128;
-      const stickClear = H <= 460 ? 138 : 168;
-      const bottomClear = touchStickSide === 'right' ? stickClear : 76;
-      const availH = Math.max(72, H - topClear - bottomClear - 8);
-      size = Math.max(72, Math.min(level.realSite ? 168 : 150, Math.floor(availH)));
+      const topClear = H <= 420 ? 102 : 124;
+      const limitY =
+        touchBounds?.rightLimitY ??
+        (H - (touchStickSide === 'right' ? (H <= 460 ? 156 : 184) : 84));
+      const availH = Math.max(56, limitY - topClear - 6);
+      size = Math.max(56, Math.min(level.realSite ? 168 : 150, Math.floor(availH)));
       mx = W - size - 14;
-      my = Math.max(topClear + 4, H - bottomClear - size);
+      my = limitY - size;
+      if (my < topClear) {
+        my = topClear;
+      }
     }
 
     // Determine map world bounds (1:1 aspect ratio centered cleanly on active waypoints, track & glider)
