@@ -1092,6 +1092,111 @@ export class Renderer3D {
       liberty.add(flame);
 
       this.worldGroup.add(liberty);
+    } else if (lm.type === 'calgary_tower') {
+      const s = lm.scale || 0.884; // world units per real meter
+      const tower = new THREE.Group();
+      tower.position.set(lm.x, lm.y, lm.z);
+
+      const concreteMat = new THREE.MeshStandardMaterial({
+        color: 0xd8dadf,
+        roughness: 0.78,
+        metalness: 0.06,
+      });
+      const redCrownMat = new THREE.MeshStandardMaterial({
+        color: 0xc9352b, // Iconic Calgary Tower red upper ring
+        roughness: 0.45,
+        metalness: 0.18,
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x224462,
+        emissive: 0x0e2438,
+        emissiveIntensity: 0.5,
+        roughness: 0.18,
+        metalness: 0.75,
+      });
+      const spireMat = new THREE.MeshStandardMaterial({
+        color: 0xdfe4ea,
+        roughness: 0.35,
+        metalness: 0.35,
+      });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa62b });
+
+      // 1) Base podium (0 -> 14m)
+      const podium = new THREE.Mesh(
+        new THREE.CylinderGeometry(13 * s, 15.5 * s, 14 * s, 20),
+        concreteMat
+      );
+      podium.position.y = 7 * s;
+      tower.add(podium);
+
+      // 2) Sleek tapered cylindrical concrete shaft (14 -> 150m)
+      const shaftH = 136 * s;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.2 * s, 9.8 * s, shaftH, 20),
+        concreteMat
+      );
+      shaft.position.y = 14 * s + shaftH * 0.5;
+      tower.add(shaft);
+
+      // 3) Flared under-collar supporting the observation deck (150 -> 158m)
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(16.5 * s, 6.4 * s, 8 * s, 24),
+        concreteMat
+      );
+      collar.position.y = 154 * s;
+      tower.add(collar);
+
+      // 4) Observation Deck & Sky 360 Revolving Restaurant panoramic glass (158 -> 169m)
+      const deckGlass = new THREE.Mesh(
+        new THREE.CylinderGeometry(17 * s, 17 * s, 11 * s, 24),
+        glassMat
+      );
+      deckGlass.position.y = 163.5 * s;
+      tower.add(deckGlass);
+
+      // White concrete mid-deck ring
+      const midRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(17.5 * s, 17.5 * s, 1.8 * s, 24),
+        concreteMat
+      );
+      midRing.position.y = 163.5 * s;
+      tower.add(midRing);
+
+      // 5) Iconic Calgary Tower red crown & stepped roof (169 -> 182m)
+      const redCrown = new THREE.Mesh(
+        new THREE.CylinderGeometry(16.8 * s, 17.4 * s, 5.5 * s, 24),
+        redCrownMat
+      );
+      redCrown.position.y = 171.75 * s;
+      tower.add(redCrown);
+
+      const upperCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(12.5 * s, 16.5 * s, 4.5 * s, 24),
+        concreteMat
+      );
+      upperCap.position.y = 176.75 * s;
+      tower.add(upperCap);
+
+      const mechanicalDrum = new THREE.Mesh(
+        new THREE.CylinderGeometry(8.5 * s, 9.5 * s, 4 * s, 20),
+        concreteMat
+      );
+      mechanicalDrum.position.y = 181 * s;
+      tower.add(mechanicalDrum);
+
+      // 6) Cauldron & Olympic Torch flame beacon (183 -> 191m)
+      const torchSpire = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1 * s, 2.2 * s, 8 * s, 12),
+        spireMat
+      );
+      torchSpire.position.y = 187 * s;
+      tower.add(torchSpire);
+
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(1.6 * s, 4.5 * s, 8), flameMat);
+      flame.position.y = 192.5 * s;
+      tower.add(flame);
+
+      this.worldGroup.add(tower);
     }
   }
 

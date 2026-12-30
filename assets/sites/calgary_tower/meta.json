@@ -1,0 +1,67 @@
+{
+  "id": "calgary_tower",
+  "name": "CALGARY TOWER, CALGARY",
+  "tagline": "3D SKYLINE \u00b7 LAUNCH OFF THE CALGARY TOWER (191M)",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 1498,
+  "ty0": 2739,
+  "minElevM": 991.4,
+  "maxElevM": 1171.0,
+  "worldSpan": 10860.0,
+  "worldMaxH": 158.8,
+  "speedScale": 0.45,
+  "hasBuildings": true,
+  "landmark": {
+    "type": "calgary_tower",
+    "x": 1170.2,
+    "y": 50.6,
+    "z": -286.5,
+    "scale": 0.884
+  },
+  "prevailingWind": {
+    "wx": 3.4,
+    "wz": 1.2
+  },
+  "cloudY": 1360,
+  "maxFlightY": 1300,
+  "launch": {
+    "lat": 51.04431,
+    "lon": -114.06309,
+    "x": 1170.2,
+    "z": -286.5,
+    "elevM": 1239.6,
+    "y": 219.4,
+    "baseY": 50.6,
+    "yaw": -2.0065
+  },
+  "turnPylon": {
+    "name": "Inglewood Bow River TP1",
+    "lat": 51.0295,
+    "lon": -114.0125,
+    "x": 4295.7,
+    "z": 1168.5,
+    "elevM": 1036.9,
+    "y": 40.2
+  },
+  "turnPylon2": {
+    "name": "McHugh Bluff TP2",
+    "lat": 51.0685,
+    "lon": -114.068,
+    "x": 866.9,
+    "z": -2664.2,
+    "elevM": 1083.9,
+    "y": 81.8
+  },
+  "finishPylon": {
+    "name": "Fort Calgary Park LZ",
+    "lat": 51.0452,
+    "lon": -114.0438,
+    "x": 2362.0,
+    "z": -374.0,
+    "elevM": 1043.2,
+    "y": 45.8
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}
