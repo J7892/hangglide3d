@@ -2,7 +2,7 @@
 // Network-first for code/HTML (so GitHub Pages updates appear immediately);
 // Cache-first for heavy static site imagery, heightmaps & icons.
 
-const CACHE_NAME = 'xc-sky-race-3d-v20';
+const CACHE_NAME = 'xc-sky-race-3d-v21';
 const CORE_ASSETS = [
   './',
   './index.html',

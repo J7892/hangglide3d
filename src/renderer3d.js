@@ -359,19 +359,27 @@ export class Renderer3D {
         Math.max(groundY + 135, (level.launchY || 450) * a.altRel)
       );
 
+      // Realistic world-unit cruising speed matching player physics (para ~9.5 u/s ≈ 21 mph, hang ~11.8 u/s ≈ 26 mph)
+      const cruiseSpeed = pal.type === 'para' ? 9.2 + (i % 3) * 0.6 : 11.2 + (i % 2) * 1.1;
+      const rxSpan = a.pattern === 'circle' ? 105 + (i % 3) * 24 : 340 + (i % 2) * 90;
+      const rzSpan = a.pattern === 'circle' ? rxSpan : 120 + (i % 2) * 25;
+
       this.ambientGliders.push({
         mesh,
         cx: a.x,
         cz: a.z,
         baseY,
-        altAmp: 55 + (i % 3) * 28,
+        curY: baseY,
+        curBank: 0,
+        altAmp: 35 + (i % 3) * 14,
         pattern: a.pattern,
-        rx: a.pattern === 'circle' ? 250 + (i % 3) * 95 : 520 + (i % 2) * 180,
-        rz: a.pattern === 'circle' ? 250 + (i % 3) * 95 : 320,
+        rx: rxSpan,
+        rz: rzSpan,
         axisYaw: (level.launchYaw || 0) + (i % 2 === 0 ? 0.35 : -0.45),
         dir: i % 2 === 0 ? 1 : -1,
-        speed: a.pattern === 'circle' ? 0.24 + (i % 3) * 0.04 : 0.14 + (i % 2) * 0.03,
-        phase: i * 1.45 + Math.random() * 1.5,
+        cruiseSpeed,
+        param: i * 1.45 + Math.random() * 1.5,
+        phase: i * 1.7 + Math.random() * 2.0,
       });
     });
   }
@@ -1886,16 +1894,17 @@ export class Renderer3D {
     // 6b. Ambient NPC hang gliders & paragliders on real-world soaring sites
     if (this.ambientGliders.length > 0) {
       const maxY = (level.maxFlightY || 1800) - 70;
-      const samplePos = (npc, t) => {
+      const samplePos = (npc, u) => {
+        const ang = u * npc.dir;
         if (npc.pattern === 'circle') {
-          const ang = t * npc.dir;
           return {
             x: npc.cx + Math.cos(ang) * npc.rx,
             z: npc.cz + Math.sin(ang) * npc.rz,
           };
         }
-        const lx = Math.sin(t) * npc.rx;
-        const lz = Math.sin(t * 2) * npc.rz * 0.42;
+        // Smooth elongated ridge-soaring oval (no sharp figure-8 whips)
+        const lx = Math.cos(ang) * npc.rx;
+        const lz = Math.sin(ang) * npc.rz;
         const ca = Math.cos(npc.axisYaw);
         const sa = Math.sin(npc.axisYaw);
         return {
@@ -1904,32 +1913,46 @@ export class Renderer3D {
         };
       };
 
+      const stepDt = Math.min(0.1, Math.max(0, dt));
       for (const npc of this.ambientGliders) {
-        const t = elapsed * npc.speed + npc.phase;
-        const p0 = samplePos(npc, t);
-        const p1 = samplePos(npc, t + 0.04);
-        const p2 = samplePos(npc, t + 0.08);
+        // Advance curve parameter at constant real-world cruising speed
+        const dU = 0.015;
+        const pNow = samplePos(npc, npc.param);
+        const pStep = samplePos(npc, npc.param + dU);
+        const dsDu = Math.max(10, Math.hypot(pStep.x - pNow.x, pStep.z - pNow.z) / dU);
+        npc.param += (npc.cruiseSpeed / dsDu) * stepDt;
+
+        const p0 = samplePos(npc, npc.param);
+        const p1 = samplePos(npc, npc.param + 0.03);
+        const p2 = samplePos(npc, npc.param + 0.06);
         const vx = p1.x - p0.x;
         const vz = p1.z - p0.z;
         const yaw = Math.atan2(-vx, -vz);
 
-        let bank = npc.pattern === 'circle' ? npc.dir * 0.44 : 0;
-        if (npc.pattern !== 'circle') {
-          const yawNext = Math.atan2(-(p2.x - p1.x), -(p2.z - p1.z));
-          let dYaw = yawNext - yaw;
-          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          bank = Math.max(-0.55, Math.min(0.55, -dYaw * 6.5));
-        }
+        // Smooth coordinated bank angle from local turn curvature
+        const yawNext = Math.atan2(-(p2.x - p1.x), -(p2.z - p1.z));
+        let dYaw = yawNext - yaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        const ds = Math.max(1, Math.hypot(vx, vz));
+        const curvature = dYaw / ds;
+        // Coordinated bank: tan(bank) ≈ v^2 * curvature / g (clamped to a calm 26°)
+        const targetBank = Math.max(-0.45, Math.min(0.45, -curvature * npc.cruiseSpeed * 2.2));
+        npc.curBank += (targetBank - npc.curBank) * Math.min(1, stepDt * 2.6);
 
         const groundY = sampleTerrainHeight(p0.x, p0.z, level);
-        const targetY = npc.baseY + Math.sin(elapsed * 0.16 + npc.phase) * npc.altAmp;
-        const y = Math.min(maxY, Math.max(groundY + 95, targetY));
+        const targetY = Math.min(
+          maxY,
+          Math.max(groundY + 105, npc.baseY + Math.sin(elapsed * 0.055 + npc.phase) * npc.altAmp)
+        );
+        const prevY = npc.curY;
+        npc.curY += (targetY - npc.curY) * Math.min(1, stepDt * 1.4);
+        const vyEst = stepDt > 0.001 ? (npc.curY - prevY) / stepDt : 0;
 
-        npc.mesh.position.set(p0.x, y, p0.z);
+        npc.mesh.position.set(p0.x, npc.curY, p0.z);
         npc.mesh.rotation.y = yaw;
-        npc.mesh.rotation.z = -bank;
-        npc.mesh.rotation.x = 0.03;
+        npc.mesh.rotation.z = -npc.curBank;
+        npc.mesh.rotation.x = Math.max(-0.08, Math.min(0.08, -vyEst * 0.015 + 0.02));
       }
     }
 
