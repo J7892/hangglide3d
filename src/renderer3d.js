@@ -1354,51 +1354,51 @@ export class Renderer3D {
       const u = x / (W - 1);
       // Taper softly at NNW and SSW ends; keep peaks well below top of canvas so zero flat clipping occurs
       const env = Math.pow(Math.sin(u * Math.PI), 0.65);
-      const macro = 0.55 + 0.45 * vnoise(u * 5.2 + 1.4);
-      const detail = ridgedFbm(u * 14.5 + 3.1);
-      const peakFrac = (0.14 + detail * 0.72 * macro) * env;
-      ridgeY[x] = H * (0.95 - peakFrac * 0.68);
+      const macro = 0.62 + 0.38 * vnoise(u * 6.5 + 1.4);
+      const detail = ridgedFbm(u * 21.0 + 3.1);
+      const peakFrac = (0.18 + detail * 0.76 * macro) * env;
+      ridgeY[x] = H * (0.94 - peakFrac * 0.78);
     }
 
-    // 1) Subtle, hazy distant Canadian Rockies range
+    // 1) Crisp, hazy distant Canadian Rockies range
     ctx.beginPath();
     ctx.moveTo(0, H);
     for (let x = 0; x < W; x += 2) ctx.lineTo(x, ridgeY[x]);
     ctx.lineTo(W, H);
     ctx.closePath();
 
-    const rockGrad = ctx.createLinearGradient(0, H * 0.28, 0, H);
+    const rockGrad = ctx.createLinearGradient(0, H * 0.2, 0, H);
     if (isGolden) {
-      rockGrad.addColorStop(0.0, 'rgba(134, 114, 146, 0.76)');
-      rockGrad.addColorStop(0.5, 'rgba(156, 128, 142, 0.64)');
-      rockGrad.addColorStop(0.84, 'rgba(208, 162, 138, 0.42)');
+      rockGrad.addColorStop(0.0, 'rgba(108, 88, 124, 0.88)');
+      rockGrad.addColorStop(0.5, 'rgba(138, 108, 128, 0.78)');
+      rockGrad.addColorStop(0.84, 'rgba(202, 152, 132, 0.48)');
       rockGrad.addColorStop(1.0, 'rgba(232, 184, 150, 0.0)');
     } else {
-      rockGrad.addColorStop(0.0, 'rgba(116, 142, 174, 0.78)');
-      rockGrad.addColorStop(0.5, 'rgba(136, 164, 194, 0.64)');
-      rockGrad.addColorStop(0.84, 'rgba(162, 196, 224, 0.38)');
+      rockGrad.addColorStop(0.0, 'rgba(78, 106, 144, 0.88)');
+      rockGrad.addColorStop(0.5, 'rgba(106, 138, 174, 0.76)');
+      rockGrad.addColorStop(0.84, 'rgba(148, 186, 218, 0.44)');
       rockGrad.addColorStop(1.0, 'rgba(166, 210, 242, 0.0)');
     }
     ctx.fillStyle = rockGrad;
     ctx.fill();
 
-    // 2) Delicate snow-dusted upper ridges & subtle shaded/sunlit facets (not a thick ribbon)
+    // 2) Crisp snow-dusted upper ridges & subtle shaded/sunlit facets
     ctx.save();
     ctx.clip();
     for (let x = 2; x < W - 2; x += 2) {
       const y = ridgeY[x];
       const slope = ridgeY[x + 2] - ridgeY[x - 2];
-      const peakElev = (H * 0.95 - y) / (H * 0.68);
-      if (peakElev < 0.36) continue;
-      const snowH = Math.min(34, (peakElev - 0.32) * 58 + (slope > 0 ? 7 : -3));
+      const peakElev = (H * 0.94 - y) / (H * 0.78);
+      if (peakElev < 0.34) continue;
+      const snowH = Math.min(48, (peakElev - 0.3) * 76 + (slope > 0 ? 10 : -3));
       if (snowH <= 2) continue;
       const grad = ctx.createLinearGradient(x, y, x, y + snowH);
       if (isGolden) {
-        grad.addColorStop(0, slope > 0 ? 'rgba(255, 226, 206, 0.56)' : 'rgba(196, 166, 182, 0.24)');
-        grad.addColorStop(1, 'rgba(255, 226, 206, 0.0)');
+        grad.addColorStop(0, slope > 0 ? 'rgba(255, 228, 208, 0.76)' : 'rgba(196, 166, 184, 0.34)');
+        grad.addColorStop(1, 'rgba(255, 228, 208, 0.0)');
       } else {
-        grad.addColorStop(0, slope > 0 ? 'rgba(244, 249, 255, 0.68)' : 'rgba(196, 218, 238, 0.26)');
-        grad.addColorStop(1, 'rgba(244, 249, 255, 0.0)');
+        grad.addColorStop(0, slope > 0 ? 'rgba(248, 251, 255, 0.84)' : 'rgba(192, 216, 238, 0.36)');
+        grad.addColorStop(1, 'rgba(248, 251, 255, 0.0)');
       }
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, 2, snowH);
@@ -1411,17 +1411,17 @@ export class Renderer3D {
     for (let x = 0; x < W; x += 4) {
       const u = x / (W - 1);
       const env = Math.pow(Math.sin(u * Math.PI), 0.5);
-      const hill = (0.12 + 0.16 * vnoise(u * 9.5 + 4.2)) * env;
-      ctx.lineTo(x, H * (0.96 - hill * 0.42));
+      const hill = (0.14 + 0.16 * vnoise(u * 9.5 + 4.2)) * env;
+      ctx.lineTo(x, H * (0.96 - hill * 0.44));
     }
     ctx.lineTo(W, H);
     ctx.closePath();
     const footGrad = ctx.createLinearGradient(0, H * 0.72, 0, H);
     if (isGolden) {
-      footGrad.addColorStop(0.0, 'rgba(148, 126, 134, 0.45)');
+      footGrad.addColorStop(0.0, 'rgba(136, 114, 126, 0.54)');
       footGrad.addColorStop(1.0, 'rgba(232, 184, 150, 0.0)');
     } else {
-      footGrad.addColorStop(0.0, 'rgba(128, 158, 178, 0.44)');
+      footGrad.addColorStop(0.0, 'rgba(110, 144, 168, 0.52)');
       footGrad.addColorStop(1.0, 'rgba(166, 210, 242, 0.0)');
     }
     ctx.fillStyle = footGrad;
@@ -1431,9 +1431,9 @@ export class Renderer3D {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
 
-    // Realistic naked-eye angular height (~2.2–2.8° above the western horizon)
-    const radius = 20000;
-    const height = 1180;
+    // Sweet-spot angular height (~3.8–4.4° above horizon so peaks clear Signal Hill cleanly)
+    const radius = 19500;
+    const height = 1850;
     const arc = Math.PI * 0.92;
     const thetaStart = Math.PI * 1.5 - arc * 0.5;
     const geo = new THREE.CylinderGeometry(radius, radius, height, 64, 1, true, thetaStart, arc);
@@ -1445,7 +1445,7 @@ export class Renderer3D {
       fog: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(0, height * 0.44 - 30, 0);
+    mesh.position.set(0, height * 0.45 + 30, 0);
     this.worldGroup.add(mesh);
   }
 
