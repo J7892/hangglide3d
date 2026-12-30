@@ -65,6 +65,7 @@ const touchTrim = document.getElementById('touch-trim');
 const touchAction = document.getElementById('touch-action');
 
 const mobileBtnPause = document.getElementById('mobile-btn-pause');
+const mobileBtnMap = document.getElementById('mobile-btn-map');
 const mobileBtnMenu = document.getElementById('mobile-btn-menu');
 const mobileDrawer = document.getElementById('mobile-drawer');
 const mobCloseX = document.getElementById('mob-close-x');
@@ -2342,6 +2343,13 @@ if (mobileBtnPause) {
     togglePause();
   });
 }
+if (mobileBtnMap) {
+  mobileBtnMap.addEventListener('pointerdown', (e) => e.stopPropagation());
+  mobileBtnMap.addEventListener('click', () => {
+    sidAudio.ensureContext();
+    toggleMiniMap();
+  });
+}
 if (mobileBtnMenu) {
   mobileBtnMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
   mobileBtnMenu.addEventListener('click', openMobileDrawer);
@@ -2679,6 +2687,10 @@ function loop(now) {
     mobileBtnPause.hidden = !canPause;
     mobileBtnPause.setAttribute('aria-pressed', String(state === 'paused'));
     mobileBtnPause.textContent = state === 'paused' ? '▶' : '⏸';
+  }
+  if (mobileBtnMap) {
+    mobileBtnMap.hidden = state === 'title';
+    mobileBtnMap.setAttribute('aria-pressed', String(showMiniMap));
   }
   if (mobileBtnMenu) {
     mobileBtnMenu.hidden = state === 'title';
