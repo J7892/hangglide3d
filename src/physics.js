@@ -130,6 +130,91 @@ function evaluateLanding(racer, level, wind) {
   return { grade, detail: notes.join(' · ') };
 }
 
+function checkLandmarkCollision(racer, lm) {
+  if (!lm) return null;
+  const dx = racer.x - lm.x;
+  const dz = racer.z - lm.z;
+  const r = Math.hypot(dx, dz);
+  const pad = 2.6;
+
+  if (lm.type === 'cn_tower') {
+    const s = lm.scale || 0.884;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 556) return null;
+    let rad = 0;
+    if (h <= 335) rad = (18.5 - (h / 335) * 9.5) * s;
+    else if (h <= 368) rad = 24.5 * s;
+    else if (h <= 446) rad = 8.5 * s;
+    else if (h <= 460) rad = 11.5 * s;
+    else rad = 4.2 * s;
+    return r <= rad + pad ? 'CRASHED INTO CN TOWER!' : null;
+  }
+
+  if (lm.type === 'calgary_tower') {
+    const s = lm.scale || 0.884;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 196) return null;
+    let rad = 0;
+    if (h <= 14) rad = 15.5 * s;
+    else if (h <= 150) rad = (9.8 - ((h - 14) / 136) * 3.4) * s;
+    else if (h <= 183) rad = 17.5 * s;
+    else rad = 2.4 * s;
+    return r <= rad + pad ? 'CRASHED INTO CALGARY TOWER!' : null;
+  }
+
+  if (lm.type === 'empire_state') {
+    const s = lm.scale || 0.884;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 445) return null;
+    const c = Math.cos(0.506);
+    const sn = Math.sin(0.506);
+    const lx = Math.abs(dx * c - dz * sn);
+    const lz = Math.abs(dx * sn + dz * c);
+    if (h <= 26) return lx <= 36 * s + pad && lz <= 58 * s + pad ? 'CRASHED INTO EMPIRE STATE!' : null;
+    if (h <= 105) return lx <= 27 * s + pad && lz <= 44 * s + pad ? 'CRASHED INTO EMPIRE STATE!' : null;
+    if (h <= 320) return lx <= 19 * s + pad && lz <= 30 * s + pad ? 'CRASHED INTO EMPIRE STATE!' : null;
+    if (h <= 381) return r <= 14 * s + pad ? 'CRASHED INTO EMPIRE STATE!' : null;
+    return r <= 4.5 * s + pad ? 'CRASHED INTO EMPIRE STATE!' : null;
+  }
+
+  if (lm.type === 'eiffel_tower') {
+    const s = lm.scale || 0.884;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 332) return null;
+    // Allow flying right through the lower arch!
+    if (h < 42 && r < 22 * s) return null;
+    let rad = 0;
+    if (h <= 276) rad = (58 - (h / 276) * 48) * s;
+    else if (h <= 302) rad = 10 * s;
+    else rad = 3.2 * s;
+    return r <= rad + pad ? 'CRASHED INTO EIFFEL TOWER!' : null;
+  }
+
+  if (lm.type === 'christ_redeemer') {
+    const s = (lm.scale || 0.884) * 1.45;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 42) return null;
+    if (h <= 9) return r <= 8.5 * s + pad ? 'CRASHED INTO CHRIST THE REDEEMER!' : null;
+    if (h >= 27 && h <= 36) {
+      const ang = -(lm.yaw ?? 0);
+      const lx = Math.abs(dx * Math.cos(ang) - dz * Math.sin(ang));
+      const lz = Math.abs(dx * Math.sin(ang) + dz * Math.cos(ang));
+      if (lx <= 15.5 * s + pad && lz <= 3.5 * s + pad) return 'CRASHED INTO CHRIST THE REDEEMER!';
+    }
+    return r <= 5.5 * s + pad ? 'CRASHED INTO CHRIST THE REDEEMER!' : null;
+  }
+
+  if (lm.type === 'statue_of_liberty') {
+    const s = (lm.scale || 0.884) * 1.5;
+    const h = (racer.y - lm.y) / s;
+    if (h < -2 || h > 99) return null;
+    const rad = h <= 14 ? 28 * s : h <= 47 ? 12 * s : 7.5 * s;
+    return r <= rad + pad ? 'CRASHED INTO STATUE OF LIBERTY!' : null;
+  }
+
+  return null;
+}
+
 export function getWingSpecs(racer) {
   if (racer.wingSpecs) return racer.wingSpecs;
   return WINGS[racer.wing === 'para' ? 'para' : 'hang'];
@@ -604,6 +689,28 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
           racer.finishTime = elapsedTime;
           onCrossFinish();
           return 'crossed_finish';
+        }
+      }
+    }
+
+    // Custom 3D Landmark collision (CN Tower, Calgary Tower, Empire State, Eiffel Tower, Christ the Redeemer, Statue of Liberty)
+    if (elapsedTime > 1.5 && level.realSite?.meta) {
+      const meta = level.realSite.meta;
+      const landmarks = [];
+      if (meta.landmark) landmarks.push(meta.landmark);
+      if (Array.isArray(meta.extraLandmarks)) landmarks.push(...meta.extraLandmarks);
+      for (let i = 0; i < landmarks.length; i++) {
+        const hitReason = checkLandmarkCollision(racer, landmarks[i]);
+        if (hitReason) {
+          racer.vx = racer.vy = racer.vz = 0;
+          racer.state = 'crashing';
+          racer.splashed = false;
+          racer.crashDuration = 0.85;
+          racer.crashTimer = 0.85;
+          racer.crashProgress = 0;
+          racer.endReason = hitReason;
+          onCrashImpact(racer.x, racer.y, racer.z);
+          return 'ok';
         }
       }
     }
