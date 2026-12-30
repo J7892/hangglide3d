@@ -1,0 +1,61 @@
+{
+  "id": "calgary_se",
+  "name": "CALGARY SOUTHEAST",
+  "tagline": "3D NEIGHBORHOOD \u00b7 DUNBOW RD TO SETON & SOUTH HEALTH CAMPUS",
+  "size": 512,
+  "tileZoom": 13,
+  "tileGrid": 4,
+  "tx0": 1501,
+  "ty0": 2745,
+  "minElevM": 967.2,
+  "maxElevM": 1049.0,
+  "worldSpan": 11000.0,
+  "worldMaxH": 72.3,
+  "speedScale": 0.45,
+  "skyLaunch": true,
+  "hasBuildings": true,
+  "prevailingWind": {
+    "wx": 3.5,
+    "wz": 1.2
+  },
+  "cloudY": 1520,
+  "maxFlightY": 1450,
+  "launch": {
+    "lat": 50.84273,
+    "lon": -113.91982,
+    "x": 1901.1,
+    "z": 3229.6,
+    "elevM": 1372.1,
+    "y": 357.9,
+    "baseY": 48.5,
+    "yaw": 0.4794
+  },
+  "turnPylon": {
+    "name": "South Health Campus TP1",
+    "lat": 50.8812,
+    "lon": -113.9515,
+    "x": -81.6,
+    "z": -584.0,
+    "elevM": 1049.0,
+    "y": 72.3
+  },
+  "turnPylon2": {
+    "name": "Mahogany Lake TP2",
+    "lat": 50.895,
+    "lon": -113.922,
+    "x": 1764.4,
+    "z": -1953.0,
+    "elevM": 1031.4,
+    "y": 56.8
+  },
+  "finishPylon": {
+    "name": "Seton Park LZ",
+    "lat": 50.8768,
+    "lon": -113.9565,
+    "x": -394.5,
+    "z": -147.7,
+    "elevM": 1049.0,
+    "y": 72.3
+  },
+  "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
+}

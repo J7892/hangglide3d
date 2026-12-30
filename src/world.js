@@ -557,6 +557,30 @@ export const COURSES = [
       sunColor: 0xfffaf0,
     },
   },
+  {
+    id: 'calgary_se',
+    label: 'CALGARY SOUTHEAST (3D CITY)',
+    realSiteId: 'calgary_se',
+    def: {
+      name: 'CALGARY SOUTHEAST',
+      tagline: '3D NEIGHBORHOOD · DUNBOW RD TO SETON & SOUTH HEALTH CAMPUS',
+      theme: 'real',
+      scenery: 'real',
+      singleCourse: true,
+      noDustDevils: true,
+      tier: 3,
+      cloudCount: 32,
+      startThermals: 8,
+      extraThermals: 10,
+      thermalRate: 2.3,
+      stormCount: 2,
+      skyTop: 0x15448e,
+      skyHorizon: 0xa6d2f2,
+      fogColor: 0xc2d8ea,
+      groundColor: 0x5c6f4e,
+      sunColor: 0xfffaf0,
+    },
+  },
 ];
 
 export const PROCEDURAL_COURSE_COUNT = 5;
