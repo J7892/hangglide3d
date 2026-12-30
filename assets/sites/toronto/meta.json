@@ -10,16 +10,16 @@
   "minElevM": 71.5,
   "maxElevM": 189.7,
   "worldSpan": 12500.0,
-  "worldMaxH": 104.5,
+  "worldMaxH": 171.4,
   "speedScale": 0.45,
-  "waterY": 3.0,
-  "waterTol": 0.65,
-  "waterPlaneY": 3.45,
+  "waterY": 4.92,
+  "waterTol": 1.07,
+  "waterPlaneY": 5.66,
   "hasBuildings": true,
   "landmark": {
     "type": "cn_tower",
     "x": 1573.7,
-    "y": 10.6,
+    "y": 17.4,
     "z": 143.1,
     "scale": 0.884
   },
@@ -35,8 +35,8 @@
     "x": 1573.7,
     "z": 143.1,
     "elevM": 439.5,
-    "y": 325.3,
-    "baseY": 10.6,
+    "y": 332.1,
+    "baseY": 17.4,
     "yaw": -2.8042
   },
   "turnPylon": {
@@ -46,7 +46,7 @@
     "x": 4777.2,
     "z": 1525.5,
     "elevM": 74.8,
-    "y": 3.0
+    "y": 4.9
   },
   "turnPylon2": {
     "name": "Humber Bay TP2",
@@ -55,7 +55,7 @@
     "x": -3756.1,
     "z": 1230.8,
     "elevM": 74.8,
-    "y": 3.0
+    "y": 4.9
   },
   "finishPylon": {
     "name": "Centre Island LZ",
@@ -64,7 +64,7 @@
     "x": 2323.9,
     "z": 2281.9,
     "elevM": 76.5,
-    "y": 4.5
+    "y": 7.4
   },
   "attribution": "Terrain: AWS \u00b7 Imagery: Esri \u00b7 3D Buildings: OpenStreetMap"
 }
