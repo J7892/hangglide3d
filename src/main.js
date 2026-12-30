@@ -1649,12 +1649,20 @@ function resolvePilotRace(skipWaiting = false) {
   return false;
 }
 
+function playLandingCue(racer) {
+  if (racer?.landingReport?.grade === 'HOME RUN LANDING!') {
+    sidAudio.playChargeFanfare();
+  } else {
+    sidAudio.playTurn();
+  }
+}
+
 function handleFlightOutcomes(localStatus) {
   const lr = getLocalRacer();
   const rr = getRemoteRacer();
 
   if (gameMode === '1p_pilot') {
-    if (localStatus === 'landed') sidAudio.playTurn();
+    if (localStatus === 'landed') playLandingCue(lr);
     resolvePilotRace(false);
     return;
   }
@@ -1709,7 +1717,7 @@ function handleFlightOutcomes(localStatus) {
         return;
       }
     }
-    if (localStatus === 'landed') sidAudio.playTurn();
+    if (localStatus === 'landed') playLandingCue(lr);
     return;
   }
 
@@ -1719,7 +1727,7 @@ function handleFlightOutcomes(localStatus) {
       return;
     }
     if (localStatus === 'crashed' || localStatus === 'landed') {
-      if (localStatus === 'landed') sidAudio.playTurn();
+      if (localStatus === 'landed') playLandingCue(lr);
       sidAudio.updateWindRush(0, false);
       if (turnPlayer === 1) {
         p1TurnTime = lr.finished ? lr.finishTime : null;
@@ -1759,7 +1767,7 @@ function handleFlightOutcomes(localStatus) {
   if (localStatus === 'crashed' || localStatus === 'landed') {
     sidAudio.updateWindRush(0, false);
     if (lr.finished) {
-      if (localStatus === 'landed') sidAudio.playTurn();
+      if (localStatus === 'landed') playLandingCue(lr);
       summaryReason = localStatus === 'landed' ? lr.endReason : `${lr.endReason} (NO GLD LOST)`;
       state = 'level_clear';
       stateTimer = 0;
@@ -1769,7 +1777,7 @@ function handleFlightOutcomes(localStatus) {
         summaryTitle = lr.splashed ? 'SPLASH!' : 'CRASHED!';
         summaryTone = 'warn';
       } else {
-        sidAudio.playTurn();
+        playLandingCue(lr);
         summaryTitle = 'LANDED';
         summaryTone = 'accent';
       }

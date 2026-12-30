@@ -218,6 +218,26 @@ class FlightAudio {
     this.playTone(1046.5, 0.38, 'square', 0.22, 0.36);
   }
 
+  playChargeFanfare() {
+    // Classic ballpark organ "Charge!" fanfare (G4 - C5 - E5 - G5 ... E5 - G5!)
+    if (this.muted || !this.ensureContext()) return;
+    const seq = [
+      { f: 392.0, t: 0.0, d: 0.12 },   // G4
+      { f: 523.25, t: 0.13, d: 0.12 }, // C5
+      { f: 659.25, t: 0.26, d: 0.12 }, // E5
+      { f: 783.99, t: 0.39, d: 0.26 }, // G5 (hold)
+      { f: 659.25, t: 0.67, d: 0.11 }, // E5
+      { f: 783.99, t: 0.8, d: 0.58 },  // G5! (big hold)
+    ];
+    for (const n of seq) {
+      // Layered Hammond-style ballpark organ harmonics (fundamental + 2nd + 3rd)
+      this.playTone(n.f, n.d, 'triangle', 0.22, n.t);
+      this.playTone(n.f * 2, n.d, 'sine', 0.11, n.t);
+      this.playTone(n.f * 3, n.d * 0.85, 'sine', 0.055, n.t);
+      this.playTone(n.f * 0.5, n.d, 'sine', 0.1, n.t);
+    }
+  }
+
   startTitleMusic() {
     if (this.muted || this.musicTimer || !this.ensureContext()) return;
     // Modern airy soaring soundtrack: warm filtered pad chords + delicate sky chimes
