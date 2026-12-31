@@ -98,8 +98,8 @@ export class Renderer3D {
     this.impactPuffMeshes = [];
     this.splashRings = [];
 
-    // Soft glider ground shadow for judging height on final approach & landing flare
-    const shadowGeo = new THREE.BufferGeometry().setFromPoints([
+    // Soft glider ground shadows (delta wing for hang glider, curved elliptical parafoil for paraglider)
+    this.hangShadowGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, -3.4),
       new THREE.Vector3(-5.4, 0, 1.8),
       new THREE.Vector3(0, 0, 0.7),
@@ -107,6 +107,31 @@ export class Renderer3D {
       new THREE.Vector3(0, 0, 0.7),
       new THREE.Vector3(5.4, 0, 1.8),
     ]);
+    const paraPts = [];
+    const segs = 12;
+    for (let i = 0; i < segs; i++) {
+      const t0 = -0.5 + i / segs;
+      const t1 = -0.5 + (i + 1) / segs;
+      const a0 = t0 * Math.PI * 0.62;
+      const a1 = t1 * Math.PI * 0.62;
+      const x0 = Math.sin(a0) * 5.4;
+      const x1 = Math.sin(a1) * 5.4;
+      const c0 = 2.4 - Math.abs(t0) * 1.9;
+      const c1 = 2.4 - Math.abs(t1) * 1.9;
+      const zL0 = -c0 * 0.55;
+      const zT0 = c0 * 0.45;
+      const zL1 = -c1 * 0.55;
+      const zT1 = c1 * 0.45;
+      paraPts.push(
+        new THREE.Vector3(x0, 0, zL0),
+        new THREE.Vector3(x1, 0, zL1),
+        new THREE.Vector3(x1, 0, zT1),
+        new THREE.Vector3(x0, 0, zL0),
+        new THREE.Vector3(x1, 0, zT1),
+        new THREE.Vector3(x0, 0, zT0)
+      );
+    }
+    this.paraShadowGeo = new THREE.BufferGeometry().setFromPoints(paraPts);
     this.gliderShadowMat = new THREE.MeshBasicMaterial({
       color: 0x0b0d14,
       transparent: true,
@@ -114,7 +139,7 @@ export class Renderer3D {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    this.gliderShadow = new THREE.Mesh(shadowGeo, this.gliderShadowMat);
+    this.gliderShadow = new THREE.Mesh(this.hangShadowGeo, this.gliderShadowMat);
     this.scene.add(this.gliderShadow);
 
     // Sparse, faint 3D air-mote wind streaks around the glider for high-speed sensation
@@ -2492,6 +2517,10 @@ export class Renderer3D {
       const groundY = sampleLandingSurfaceHeight(localRacer.x, localRacer.z, level);
       const agl = Math.max(0, localRacer.y - groundY);
       if (agl < 140) {
+        const wantGeo = localRacer.wing === 'para' ? this.paraShadowGeo : this.hangShadowGeo;
+        if (this.gliderShadow.geometry !== wantGeo) {
+          this.gliderShadow.geometry = wantGeo;
+        }
         const prox = 1 - agl / 140;
         this.gliderShadow.visible = true;
         this.gliderShadow.position.set(localRacer.x, groundY + 0.4, localRacer.z);
