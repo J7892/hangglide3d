@@ -4,6 +4,22 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const CODE_RE = /^[A-Z0-9]{4}$/;
+const MAX_MESSAGE_BYTES = 65536; // 64 KB cap (ample for init packets; blocks oversized floods)
+const ALLOWED_ORIGINS = new Set([
+  'https://hangglide3d.jameskeller.ca',
+  'https://j7892.github.io',
+]);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    const u = new URL(origin);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+  } catch {
+    return false;
+  }
+}
 
 export class GameRoom extends DurableObject {
   async fetch(request) {
@@ -18,7 +34,15 @@ export class GameRoom extends DurableObject {
     const hasGuest = this.ctx.getWebSockets('guest').length > 0;
 
     if (role === 'host') {
-      // Clear any stale sockets if a fresh host creates this room code
+      if (hasHost && hasGuest) {
+        // Don't let another client hijack/reset a live 2-player match
+        const [client, server] = Object.values(new WebSocketPair());
+        server.accept();
+        server.send(JSON.stringify({ t: '_error', msg: 'ROOM IN USE' }));
+        server.close(4009, 'Room in use');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      // Clear any stale waiting host socket if recreating this room code
       for (const ws of existing) {
         try {
           ws.close(1000, 'Room reset');
@@ -63,6 +87,24 @@ export class GameRoom extends DurableObject {
   }
 
   webSocketMessage(ws, message) {
+    // Only accept reasonably sized UTF-8 text frames
+    if (typeof message !== 'string') {
+      try {
+        ws.close(1003, 'Text messages only');
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+    if (message.length > MAX_MESSAGE_BYTES) {
+      try {
+        ws.close(1009, 'Message too large');
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
     // Keepalive ping from client (no need to broadcast)
     if (message === '{"t":"_ping"}') return;
 
@@ -122,6 +164,11 @@ export default {
     const code = match[1].toUpperCase();
     if (!CODE_RE.test(code)) {
       return new Response('Invalid room code', { status: 400 });
+    }
+
+    const origin = request.headers.get('Origin') || '';
+    if (!isAllowedOrigin(origin)) {
+      return new Response('Forbidden origin', { status: 403 });
     }
 
     const id = env.GAME_ROOMS.idFromName(code);
