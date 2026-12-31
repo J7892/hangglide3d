@@ -1537,16 +1537,22 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
     });
   }
 
-  // Dust devils (desert courses only, never on valley/alpine or over water)
+  // Dust devils (desert courses only, strictly on flat desert floor — never on mountain ridges or over water)
   level.dustDevils = [];
   if (!level.noDustDevils) {
     const devilCount = 3 + tier;
     for (let i = 0; i < devilCount; i++) {
       const segStart = usableMaxZ - (i / devilCount) * usableSpan;
-      const dz = Math.round(segStart - Math.random() * (usableSpan / devilCount) * 0.85);
+      let dz = Math.round(segStart - Math.random() * (usableSpan / devilCount) * 0.85);
+      const dx = Math.round((Math.random() - 0.5) * 320);
+      // Push off any cross-valley mountain ridge onto the nearest flat valley floor
+      const hitRidge = (level.mountains || []).find((m) => Math.abs(dz - m.z) <= m.rz + 35);
+      if (hitRidge) {
+        dz = Math.round(dz >= hitRidge.z ? hitRidge.z + hitRidge.rz + 45 : hitRidge.z - hitRidge.rz - 45);
+      }
+      if (dz > usableMaxZ || dz < usableMinZ) continue;
       if (isOverWater(level, dz, 40)) continue;
-      let dx = Math.round((Math.random() - 0.5) * 340);
-      if (sampleTerrainHeight(dx, dz, level) > 14) dx = Math.round(-dx * 0.5);
+      if (sampleTerrainHeight(dx, dz, level) > 10) continue;
       level.dustDevils.push({
         id: i,
         x: dx,

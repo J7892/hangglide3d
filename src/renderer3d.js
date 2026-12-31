@@ -2102,7 +2102,7 @@ export class Renderer3D {
             )
           : th.bottomY + (th.topY - th.bottomY) * th.birdAlt;
 
-        const minBirdClearance = level.realSite ? 45 : 22;
+        const minBirdClearance = level.realSite ? 45 : 42;
         for (const m of bv.members) {
           const ang = elapsed * (level.realSite ? 0.72 : 1.15) + th.birdPhase + m.phaseOff;
           const r = baseR * m.radMult;
