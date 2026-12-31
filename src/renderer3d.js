@@ -1928,9 +1928,9 @@ export class Renderer3D {
         bird,
         leftPivot,
         rightPivot,
-        phaseOff: i * ((Math.PI * 2) / Math.max(1, count)) + i * 0.35,
-        radMult: 0.78 + (i % 3) * 0.18,
-        altOff: (i - (count - 1) * 0.5) * (scale > 1 ? 26 : 0),
+        phaseOff: i * ((Math.PI * 2) / Math.max(1, count)) + i * 0.45,
+        radMult: 0.76 + (i % 3) * 0.2,
+        altOff: (i - (count - 1) * 0.5) * (scale > 1 ? 34 : 28),
       });
     }
 
@@ -2083,11 +2083,11 @@ export class Renderer3D {
         ring.material.opacity = Math.sin(cycle * Math.PI) * (isActive ? 0.55 : 0.32);
       });
 
-      // Soaring birds (always visible when th.hasBird; kettles of 3 larger birds at working altitude on real/city sites)
+      // Soaring birds (always visible when th.hasBird; 2 staggered birds on procedural, 3-bird kettles on real/city sites)
       if (th.hasBird) {
         let bv = this.birdMeshes.get(th.id);
         if (!bv) {
-          bv = this.createBirdVisual(level.realSite ? 3 : 1, level.realSite ? 2.3 : 1.0);
+          bv = this.createBirdVisual(level.realSite ? 3 : 2, level.realSite ? 2.3 : 1.0);
           this.birdMeshes.set(th.id, bv);
         }
         const baseR = th.radius * 0.52;
