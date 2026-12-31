@@ -209,6 +209,12 @@ class FlightAudio {
     this.playTone(210, 0.18, 'sine', 0.18, 0, 75);
   }
 
+  playFootstep(intensity = 0.6) {
+    const v = Math.max(0.2, Math.min(1, intensity));
+    this.playNoise(0.055, 480 + v * 220, 0.06 + v * 0.07, 0, 'bandpass');
+    this.playTone(92 + v * 28, 0.045, 'triangle', 0.04 + v * 0.04, 0, 48);
+  }
+
   playGoalFanfare() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {

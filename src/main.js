@@ -898,7 +898,7 @@ function renderOverlay() {
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
-    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v57';
+    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v58';
     overlayBody.appendChild(hint);
   } else if (state === 'paused') {
     if (isPausedByOpponent()) {
@@ -1956,6 +1956,17 @@ function updatePlaying(dt) {
     },
     onLakeAhead: () => {
       showBanner('LAKE AHEAD — GAIN HEIGHT!', 3.2);
+    },
+    onFootstep: (x, y, z, intensity) => {
+      sidAudio.playFootstep(intensity);
+      renderer3d.spawnImpactPuffs(x, y, z, 2, 0.28 + intensity * 0.14);
+      if (intensity > 0.45) gamepadManager.pulseRumble(0.14 * intensity, 0.08, 45);
+    },
+    onStumble: (x, y, z) => {
+      renderer3d.spawnImpactPuffs(x, y, z, 7, 0.65);
+      sidAudio.playCrash();
+      gamepadManager.pulseRumble(0.55, 0.65, 220);
+      showBanner('STUMBLED — TOO FAST!', 1.8);
     },
   };
 

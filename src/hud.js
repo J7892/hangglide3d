@@ -592,6 +592,32 @@ export class FlightHud {
             ? '←/→ BANK   ↑ DIVE   ↓ FLARE   V: CAMERA'
             : '←/→ BANK   ↓ DIVE   ↑ FLARE   V: CAMERA';
       ctx.fillText(hint, W * 0.5, boxY + 44);
+    } else if (state === 'playing' && racer.state === 'running') {
+      const boxW = Math.min(360, W - 32);
+      const boxH = 44;
+      const boxX = (W - boxW) * 0.5;
+      const boxY = H * 0.36 - 18;
+      ctx.fillStyle = 'rgba(10, 12, 22, 0.72)';
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.strokeStyle = racer.stumbled ? 'rgba(224, 72, 56, 0.85)' : 'rgba(148, 224, 137, 0.7)';
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      ctx.font = '700 14px ui-monospace, monospace';
+      ctx.fillStyle = racer.stumbled ? '#ff8b5c' : '#94e089';
+      const title = racer.stumbled
+        ? 'STUMBLED — TOO FAST!'
+        : `RUNOUT · ${racer.runoutSteps || 0} ${racer.runoutSteps === 1 ? 'STEP' : 'STEPS'}`;
+      ctx.fillText(title, W * 0.5, boxY + 19);
+      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.fillStyle = '#bfce72';
+      const sub = racer.stumbled
+        ? 'HOLD FLARE BEFORE TOUCHDOWN NEXT TIME'
+        : isTouchDevice
+          ? 'PULL STICK BACK (FLARE) TO STOP!'
+          : invertedPitch
+            ? 'HOLD ↓ (FLARE) TO STOP!'
+            : 'HOLD ↑ (FLARE) TO STOP!';
+      ctx.fillText(sub, W * 0.5, boxY + 35);
     } else if (bannerTimer > 0 && bannerMsg) {
       ctx.font = '700 15px ui-monospace, monospace';
       const tw = ctx.measureText(bannerMsg).width + 26;

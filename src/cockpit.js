@@ -383,19 +383,26 @@ function createHumanPilot(pose, suitColor, helmetColor) {
       pilot.add(glove);
     }
 
-    // Legs extended straight back with boots
+    // Legs extended straight back with boots (hip-pivoted so pilot can run out landings!)
+    const legPivots = [];
     for (const side of [-1, 1]) {
-      const hip = new THREE.Vector3(side * 0.16, -1.28, 0.24);
-      const knee = new THREE.Vector3(side * 0.18, -1.32, 0.92);
-      const ankle = new THREE.Vector3(side * 0.16, -1.29, 1.56);
+      const hipPos = new THREE.Vector3(side * 0.16, -1.28, 0.24);
+      const legPivot = new THREE.Group();
+      legPivot.position.copy(hipPos);
+      const knee = new THREE.Vector3(side * 0.02, -0.04, 0.68);
+      const ankle = new THREE.Vector3(0, -0.01, 1.32);
 
-      pilot.add(createLimb(hip, knee, 0.125, 0.1, pantsMat));
-      pilot.add(createLimb(knee, ankle, 0.095, 0.075, pantsMat));
+      legPivot.add(createLimb(new THREE.Vector3(0, 0, 0), knee, 0.125, 0.1, pantsMat));
+      legPivot.add(createLimb(knee, ankle, 0.095, 0.075, pantsMat));
 
       const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.18), bootMat);
-      boot.position.set(side * 0.16, -1.37, 1.66);
-      pilot.add(boot);
+      boot.position.set(0, -0.09, 1.42);
+      legPivot.add(boot);
+      pilot.add(legPivot);
+      legPivots.push(legPivot);
     }
+    pilot.userData.legPivots = legPivots;
+    pilot.userData.pose = 'prone';
   } else {
     // Seated Paraglider pilot in harness
     // Slightly reclined torso
@@ -437,19 +444,26 @@ function createHumanPilot(pose, suitColor, helmetColor) {
       pilot.add(glove);
     }
 
-    // Bent seated legs (thighs forward, shins hanging down, boots)
+    // Bent seated legs (hip-pivoted so pilot can run out landings!)
+    const legPivots = [];
     for (const side of [-1, 1]) {
-      const hip = new THREE.Vector3(side * 0.18, -1.86, 0.0);
-      const knee = new THREE.Vector3(side * 0.22, -1.9, -0.62);
-      const ankle = new THREE.Vector3(side * 0.2, -2.52, -0.44);
+      const hipPos = new THREE.Vector3(side * 0.18, -1.86, 0.0);
+      const legPivot = new THREE.Group();
+      legPivot.position.copy(hipPos);
+      const knee = new THREE.Vector3(side * 0.04, -0.04, -0.62);
+      const ankle = new THREE.Vector3(side * 0.02, -0.66, -0.44);
 
-      pilot.add(createLimb(hip, knee, 0.125, 0.105, pantsMat));
-      pilot.add(createLimb(knee, ankle, 0.095, 0.075, pantsMat));
+      legPivot.add(createLimb(new THREE.Vector3(0, 0, 0), knee, 0.125, 0.105, pantsMat));
+      legPivot.add(createLimb(knee, ankle, 0.095, 0.075, pantsMat));
 
       const boot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.28), bootMat);
-      boot.position.set(side * 0.2, -2.58, -0.52);
-      pilot.add(boot);
+      boot.position.set(side * 0.02, -0.72, -0.52);
+      legPivot.add(boot);
+      pilot.add(legPivot);
+      legPivots.push(legPivot);
     }
+    pilot.userData.legPivots = legPivots;
+    pilot.userData.pose = 'seated';
   }
 
   return pilot;
@@ -479,7 +493,9 @@ export function createThirdPersonWing(wingType = 'hang', primaryColor = 0xe64833
 
   if (wingType === 'para') {
     // Humanlike seated pilot
-    group.add(createHumanPilot('seated', 0x2b6cb0, accentColor));
+    const pilotMesh = createHumanPilot('seated', 0x2b6cb0, accentColor);
+    group.add(pilotMesh);
+    group.userData.pilot = pilotMesh;
 
     // Horizontally arched multi-cell paraglider canopy overhead + suspension lines
     const cellCount = 9;
@@ -520,7 +536,9 @@ export function createThirdPersonWing(wingType = 'hang', primaryColor = 0xe64833
     group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(linePts), lineMat));
   } else {
     // Humanlike prone pilot
-    group.add(createHumanPilot('prone', 0xc9422c, accentColor));
+    const pilotMesh = createHumanPilot('prone', 0xc9422c, accentColor);
+    group.add(pilotMesh);
+    group.userData.pilot = pilotMesh;
 
     // A-frame control bar & downtubes under the delta wing
     const apex = new THREE.Vector3(0, 0.14, -1.05);

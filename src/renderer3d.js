@@ -1975,28 +1975,29 @@ export class Renderer3D {
     }
   }
 
-  spawnImpactPuffs(x, y, z) {
-    for (let i = 0; i < 12; i++) {
+  spawnImpactPuffs(x, y, z, count = 12, scale = 1) {
+    for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 8 + Math.random() * 18;
+      const spd = (8 + Math.random() * 18) * (0.45 + scale * 0.55);
       const mesh = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(2.2 + Math.random() * 2, 0),
+        new THREE.DodecahedronGeometry((2.2 + Math.random() * 2) * scale, 0),
         new THREE.MeshStandardMaterial({
           color: 0xd9a06c,
           transparent: true,
-          opacity: 0.85,
+          opacity: scale < 0.6 ? 0.55 : 0.85,
           roughness: 1,
         })
       );
-      mesh.position.set(x, y + 1, z);
+      mesh.position.set(x, y + 0.8 * scale, z);
       this.dynamicGroup.add(mesh);
+      const maxLife = scale < 0.6 ? 0.55 : 1.25;
       this.impactPuffMeshes.push({
         mesh,
         vx: Math.cos(ang) * spd,
-        vy: 8 + Math.random() * 16,
+        vy: (6 + Math.random() * 12) * scale,
         vz: Math.sin(ang) * spd,
-        life: 0.8 + Math.random() * 0.45,
-        maxLife: 1.25,
+        life: maxLife * (0.65 + Math.random() * 0.35),
+        maxLife,
       });
     }
   }
@@ -2390,8 +2391,18 @@ export class Renderer3D {
           this.playerThirdWing.scale.set(1, 1, 1);
         }
 
-        this.camera.position.set(localRacer.x, localRacer.y, localRacer.z);
-        this.cockpitHolder.position.set(localRacer.x, localRacer.y, localRacer.z);
+        const isRunning = localRacer.state === 'running';
+        const runBob =
+          isRunning && !localRacer.stumbled
+            ? Math.abs(Math.sin((localRacer.runoutPhase || 0) * Math.PI)) *
+              Math.min(0.42, (localRacer.groundSpeed || 0) * 0.018)
+            : 0;
+        const stumbleDip = localRacer.stumbled
+          ? Math.sin(Math.min(1, 1 - (localRacer.stumbleTimer || 0) / 0.72) * Math.PI)
+          : 0;
+
+        this.camera.position.set(localRacer.x, localRacer.y + runBob - stumbleDip * 1.15, localRacer.z);
+        this.cockpitHolder.position.set(localRacer.x, localRacer.y + runBob - stumbleDip * 1.15, localRacer.z);
         if (localRacer.state === 'falling') {
           this.camera.rotation.y = localRacer.yaw + localRacer.tumbleRoll * 0.4;
           this.camera.rotation.x = -0.35 + Math.sin(localRacer.tumblePitch) * 0.65;
@@ -2400,14 +2411,14 @@ export class Renderer3D {
         } else {
           // Glider & control bar stay locked to the aircraft's flight heading & bank
           this.cockpitHolder.rotation.y = localRacer.yaw;
-          this.cockpitHolder.rotation.x = -this.smoothedPitch * 0.24;
-          this.cockpitHolder.rotation.z = -this.smoothedRoll * 0.7;
+          this.cockpitHolder.rotation.x = -this.smoothedPitch * 0.24 - stumbleDip * 0.28;
+          this.cockpitHolder.rotation.z = -this.smoothedRoll * 0.7 + stumbleDip * 0.18;
 
-          // Pilot head view rotates independently (Q/E glance, mouse-drag, subtle look-into-turn)
+          // Pilot head view rotates independently (W/A/S/D glance, mouse-drag, subtle look-into-turn)
           const turnLead = -this.smoothedRoll * 0.16;
           this.camera.rotation.y = localRacer.yaw + turnLead + this.lookYawOffset;
-          this.camera.rotation.x = -this.smoothedPitch * 0.24 + this.lookPitchOffset;
-          this.camera.rotation.z = -this.smoothedRoll * 0.7;
+          this.camera.rotation.x = -this.smoothedPitch * 0.24 + this.lookPitchOffset - stumbleDip * 0.34;
+          this.camera.rotation.z = -this.smoothedRoll * 0.7 + stumbleDip * 0.22;
         }
       } else {
         // 3rd-person chase camera
@@ -2420,15 +2431,44 @@ export class Renderer3D {
           this.playerThirdWingKey = wingKey;
           this.scene.add(this.playerThirdWing);
         }
+        const isRunning = localRacer.state === 'running';
+        const stumbleDip = localRacer.stumbled
+          ? Math.sin(Math.min(1, 1 - (localRacer.stumbleTimer || 0) / 0.72) * Math.PI)
+          : 0;
+        const runBob =
+          isRunning && !localRacer.stumbled
+            ? Math.abs(Math.sin((localRacer.runoutPhase || 0) * Math.PI)) *
+              Math.min(0.45, (localRacer.groundSpeed || 0) * 0.018)
+            : 0;
+
         this.playerThirdWing.visible = true;
         this.playerThirdWing.scale.set(1, 1, 1);
-        this.playerThirdWing.position.set(localRacer.x, localRacer.y, localRacer.z);
+        this.playerThirdWing.position.set(localRacer.x, localRacer.y + runBob - stumbleDip * 0.9, localRacer.z);
         this.playerThirdWing.rotation.order = 'YXZ';
         this.playerThirdWing.rotation.y = localRacer.yaw;
         this.playerThirdWing.rotation.x =
-          localRacer.state === 'falling' ? localRacer.tumblePitch : -this.smoothedPitch * 0.35;
+          localRacer.state === 'falling'
+            ? localRacer.tumblePitch
+            : -this.smoothedPitch * 0.35 - stumbleDip * 0.38;
         this.playerThirdWing.rotation.z =
-          localRacer.state === 'falling' ? localRacer.tumbleRoll : -this.smoothedRoll;
+          localRacer.state === 'falling' ? localRacer.tumbleRoll : -this.smoothedRoll + stumbleDip * 0.2;
+
+        // Animate running legs & upright posture during landing runout!
+        const pilotObj = this.playerThirdWing.userData?.pilot;
+        if (pilotObj?.userData?.legPivots) {
+          const [legL, legR] = pilotObj.userData.legPivots;
+          if (isRunning && !localRacer.stumbled && (localRacer.groundSpeed || 0) > 1.0) {
+            const amp = Math.min(0.75, 0.28 + (localRacer.groundSpeed || 0) * 0.022);
+            const swing = Math.sin((localRacer.runoutPhase || 0) * Math.PI) * amp;
+            legL.rotation.x = swing;
+            legR.rotation.x = -swing;
+            pilotObj.rotation.x = pilotObj.userData.pose === 'prone' ? 0.35 : 0.08;
+          } else {
+            legL.rotation.x *= 0.8;
+            legR.rotation.x *= 0.8;
+            pilotObj.rotation.x *= 0.8;
+          }
+        }
 
         // Orbit chase camera smoothly (full 360° with mouse drag, Q/E glance, or gamepad stick)
         const orbitYaw = localRacer.yaw + this.lookYawOffset;

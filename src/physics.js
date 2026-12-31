@@ -13,6 +13,7 @@ import {
   getRidgeEffectAt,
   isOverWater,
   isPointOverWater,
+  sampleLandingSurfaceHeight,
   sampleTerrainHeight,
 } from './world.js';
 
@@ -49,7 +50,7 @@ export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
     staticCharge: 0,
     cloudCharges: new Map(),
     leg: 'out', // 'out' | 'back' | 'landing'
-    state: 'ready', // 'ready' | 'flying' | 'falling' | 'crashing' | 'landed' | 'crashed'
+    state: 'ready', // 'ready' | 'flying' | 'running' | 'falling' | 'crashing' | 'landed' | 'crashed'
     splashed: false,
     lakeWarned: null,
     endReason: '',
@@ -58,6 +59,19 @@ export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
     crashProgress: 0,
     tumblePitch: 0,
     tumbleRoll: 0,
+    runoutSteps: 0,
+    runoutPhase: 0,
+    runoutStepAcc: 0,
+    runoutSpeed: 0,
+    runoutContext: '',
+    runoutOnSkydome: false,
+    runoutFlared: false,
+    runoutWasHot: false,
+    runoutNotFlared: 0,
+    runoutSink: 0,
+    runoutAirspeed: 0,
+    stumbled: false,
+    stumbleTimer: 0,
     finished: false,
     finishTime: null,
     maxReachDist: 0,
@@ -125,6 +139,80 @@ function evaluateLanding(racer, level, wind) {
   else if (score >= 2) grade = 'SOLID LANDING';
 
   return { grade, detail: notes.join(' · ') };
+}
+
+function finalizeRunoutLanding(racer, level, wind) {
+  const prevVy = racer.vy;
+  const prevPitch = racer.pitch;
+  racer.vy = -racer.runoutSink;
+  if (racer.runoutFlared) racer.pitch = Math.min(racer.pitch, -0.35);
+  const report = evaluateLanding(racer, level, wind);
+  racer.vy = prevVy;
+  racer.pitch = prevPitch;
+
+  const extra = [];
+  if (racer.runoutContext) extra.push(racer.runoutContext);
+  if (racer.stumbled) {
+    report.grade = racer.runoutOnSkydome ? 'HOME RUN!' : 'STUMBLED — TOO FAST!';
+    extra.push('STUMBLE ROLL');
+  } else if (racer.runoutSteps === 0) {
+    extra.push('NO-STEP STAND-UP!');
+    if (!racer.runoutOnSkydome && report.grade === 'SMOOTH LANDING!') {
+      report.grade = 'PERFECT STAND-UP!';
+    }
+  } else {
+    extra.push(`${racer.runoutSteps} ${racer.runoutSteps === 1 ? 'STEP' : 'STEPS'}`);
+  }
+  if (racer.runoutOnSkydome) {
+    report.grade = 'HOME RUN!';
+  }
+  report.detail = [...extra, report.detail].filter(Boolean).join(' · ');
+
+  racer.landingReport = report;
+  racer.vx = racer.vy = racer.vz = 0;
+  racer.roll = 0;
+  racer.pitch = 0;
+  racer.groundSpeed = 0;
+  racer.state = 'landed';
+  racer.endReason =
+    racer.runoutContext && !racer.runoutOnSkydome
+      ? `${racer.runoutContext} · ${report.grade}`
+      : report.grade;
+}
+
+function beginTouchdown(racer, level, wind, terrainY, opts = {}) {
+  const wing = getWingSpecs(racer);
+  const airspeed = getAirspeed(racer);
+  const flared = airspeed <= wing.trimSpeed - 1.2 || racer.pitch < -0.25;
+  const tdSpeed = Math.hypot(racer.vx, racer.vz);
+
+  racer.y = terrainY + 3.0;
+  racer.runoutSteps = 0;
+  racer.runoutPhase = 0;
+  racer.runoutStepAcc = 0.85; // Trigger immediate first footstep puff on touchdown
+  racer.runoutSpeed = tdSpeed;
+  racer.runoutContext = opts.context || '';
+  racer.runoutOnSkydome = Boolean(opts.onSkydomeField);
+  racer.runoutFlared = flared;
+  racer.runoutWasHot = !flared && tdSpeed >= 22;
+  racer.runoutNotFlared = 0;
+  racer.runoutSink = Math.abs(Math.min(0, racer.vy));
+  racer.runoutAirspeed = airspeed;
+  racer.stumbled = false;
+  racer.stumbleTimer = 0;
+  racer.vy = 0;
+  racer.roll = 0;
+
+  // Instant no-step stand-up when smoothly flared into headwind (or AI pilot)
+  if (racer.ai || (flared && tdSpeed <= 10.5)) {
+    finalizeRunoutLanding(racer, level, wind);
+    if (!racer.ai && opts.onFootstep) opts.onFootstep(racer.x, terrainY, racer.z, 0.35);
+    return 'landed';
+  }
+
+  racer.state = 'running';
+  if (opts.onFootstep) opts.onFootstep(racer.x, terrainY, racer.z, Math.min(1, tdSpeed / 28));
+  return 'running';
 }
 
 function checkLandmarkCollision(racer, lm) {
@@ -308,6 +396,8 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     onCrashImpact = () => {},
     onSplash = () => {},
     onLakeAhead = () => {},
+    onFootstep = () => {},
+    onStumble = () => {},
   } = callbacks;
 
   // Detect active thermal (3D cylinder)
@@ -820,18 +910,11 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
           (sampleTerrainHeight(racer.x, racer.z + eps, level) - sampleTerrainHeight(racer.x, racer.z - eps, level)) / (2 * eps)
         );
         if ((onSkydomeField || slope < 0.24) && racer.stallTimer <= 0 && racer.vy > -12) {
-          racer.landingReport = evaluateLanding(racer, level, wind);
-          if (onSkydomeField) {
-            racer.landingReport.grade = 'HOME RUN!';
-            racer.landingReport.detail = `ROGERS CENTRE FIELD · ${racer.landingReport.detail}`;
-          }
-          racer.y = terrainY + 3.0;
-          racer.vx = racer.vy = racer.vz = 0;
-          racer.roll = 0;
-          racer.pitch = 0;
-          racer.state = 'landed';
-          racer.endReason = racer.landingReport.grade;
-          return 'landed';
+          return beginTouchdown(racer, level, wind, terrainY, {
+            onSkydomeField,
+            context: onSkydomeField ? 'ROGERS CENTRE FIELD' : '',
+            onFootstep,
+          });
         }
       }
 
@@ -845,28 +928,19 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       const onFlatFloor = terrainY < 6.5 && racer.stallTimer <= 0 && racer.vy > -12;
 
       if (onFlatCliffTop) {
-        racer.landingReport = evaluateLanding(racer, level, wind);
-        racer.y = terrainY + 3.0;
-        racer.vx = racer.vy = racer.vz = 0;
-        racer.roll = 0;
-        racer.pitch = 0;
-        racer.state = 'landed';
-        racer.endReason = `CLIFF TOP · ${racer.landingReport.grade}`;
-        return 'landed';
+        return beginTouchdown(racer, level, wind, terrainY, {
+          onSkydomeField: false,
+          context: 'CLIFF TOP',
+          onFootstep,
+        });
       }
 
       if (onFlatFloor) {
-        racer.landingReport = evaluateLanding(racer, level, wind);
-        racer.y = terrainY + 3.0;
-        racer.vx = racer.vy = racer.vz = 0;
-        racer.roll = 0;
-        racer.pitch = 0;
-        racer.state = 'landed';
-        racer.endReason =
-          level.oneWay && racer.finished
-            ? `GOAL FIELD · ${racer.landingReport.grade}`
-            : racer.landingReport.grade;
-        return 'landed';
+        return beginTouchdown(racer, level, wind, terrainY, {
+          onSkydomeField: false,
+          context: level.oneWay && racer.finished ? 'GOAL FIELD' : '',
+          onFootstep,
+        });
       }
 
       // Crashed into mountain, cliff face, or hard stalled impact
@@ -885,6 +959,71 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
             : 'CRASHED INTO MOUNTAIN!';
       onCrashImpact(racer.x, terrainY, racer.z);
       return 'ok';
+    }
+  } else if (racer.state === 'running') {
+    const moveScale = level.realSite?.meta?.speedScale ?? PROC_SPEED_SCALE;
+    const curSpd = Math.hypot(racer.vx, racer.vz);
+    const holdingFlare = Boolean(
+      ctrlKeys.up || (typeof ctrlKeys.pitchAxis === 'number' && ctrlKeys.pitchAxis < -0.2)
+    );
+    const flareTarget = holdingFlare ? -0.75 : -0.18;
+    racer.pitch += (flareTarget - racer.pitch) * Math.min(1, dt * 8);
+    racer.roll *= Math.max(0, 1 - dt * 6);
+
+    if (racer.stumbled) {
+      racer.stumbleTimer = Math.max(0, racer.stumbleTimer - dt);
+    } else if (racer.runoutWasHot && !holdingFlare) {
+      racer.runoutNotFlared += dt;
+      if (racer.runoutNotFlared > 0.35 && curSpd > 17) {
+        racer.stumbled = true;
+        racer.stumbleTimer = 0.72;
+        onStumble(racer.x, racer.y - 2.2, racer.z);
+      }
+    }
+
+    const decel = racer.stumbled ? 18.5 : holdingFlare ? 23.0 : 10.5;
+    const nextSpd = Math.max(0, curSpd - decel * dt);
+    if (curSpd > 0.01) {
+      const ratio = nextSpd / curSpd;
+      racer.vx *= ratio;
+      racer.vz *= ratio;
+    }
+
+    const nx = racer.x + racer.vx * moveScale * dt;
+    const nz = racer.z + racer.vz * moveScale * dt;
+    const curGround = sampleLandingSurfaceHeight(racer.x, racer.z, level);
+    const nextGround = sampleLandingSurfaceHeight(nx, nz, level);
+    const blockedEdge =
+      (racer.runoutContext === 'CLIFF TOP' && nz < CLIFF_Z + 2) ||
+      (racer.runoutOnSkydome && nextGround < curGround - 1.5) ||
+      (isOverWater(level, nz, 0) && sampleTerrainHeight(nx, nz, level) < 1.5) ||
+      (level.realSite && isPointOverWater(level, nx, nz, 0));
+
+    if (!blockedEdge) {
+      racer.x = nx;
+      racer.z = nz;
+    } else {
+      racer.vx = racer.vz = 0;
+    }
+    const groundY = sampleLandingSurfaceHeight(racer.x, racer.z, level);
+    racer.y = groundY + 3.0;
+    racer.groundSpeed = blockedEdge ? 0 : nextSpd;
+
+    if (!racer.stumbled && nextSpd > 1.2) {
+      const stepFreq = 2.6 + (nextSpd / 28) * 3.4;
+      racer.runoutPhase += dt * stepFreq;
+      racer.runoutStepAcc += dt * stepFreq;
+      if (racer.runoutStepAcc >= 1) {
+        racer.runoutStepAcc -= 1;
+        racer.runoutSteps += 1;
+        onFootstep(racer.x, groundY, racer.z, Math.min(1, nextSpd / 28));
+      }
+    }
+
+    if ((blockedEdge || nextSpd <= 1.2) && (!racer.stumbled || racer.stumbleTimer <= 0)) {
+      const wind = getWindAt(level, racer.z, racer.y, elapsedTime);
+      finalizeRunoutLanding(racer, level, wind);
+      return 'landed';
     }
   } else if (racer.state === 'falling') {
     const moveScale = level.realSite?.meta?.speedScale ?? PROC_SPEED_SCALE;
