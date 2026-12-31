@@ -601,11 +601,6 @@ export class FlightHud {
       ctx.fillText(bannerMsg, W * 0.5, H * 0.32);
     }
 
-    // XCSoar-style Thermal Centering Assistant (fades in when circling)
-    if (flying && racer.thermalAssistAlpha > 0.04) {
-      this.drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice, touchStickSide, touchBounds);
-    }
-
     // Top-down Mini XC Map & Breadcrumb Track (Tab / MAP button)
     if (showMiniMap) {
       this.drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice, touchStickSide, touchBounds);
@@ -638,126 +633,6 @@ export class FlightHud {
       ctx.fillStyle = 'rgba(235, 235, 235, 0.75)';
       ctx.fillText(level.attribution, W - 12, H - 8);
     }
-  }
-
-  drawThermalAssistant(ctx, W, H, level, racer, isTouchDevice = false, touchStickSide = 'right', touchBounds = null) {
-    const alpha = Math.max(0, Math.min(1, racer.thermalAssistAlpha));
-    let r = 52;
-    let cx = 14 + r + 4;
-    let cy = H - (level.realSite ? 40 : 20) - r;
-
-    if (isTouchDevice) {
-      const topClear = 130; // Strictly below top instrument panels (topY=12 + panelH=112 + 6px gap)
-      const limitY =
-        touchBounds?.leftLimitY ??
-        (H - (touchStickSide === 'left' ? (H <= 460 ? 156 : 184) : 84));
-      const availH = Math.max(44, limitY - topClear - 16);
-      r = Math.max(22, Math.min(52, Math.floor(availH * 0.48)));
-      cx = 14 + r + 4;
-      cy = limitY - r;
-      if (cy - r - 14 < topClear) {
-        cy = topClear + r + 14;
-      }
-    }
-    const radarRange = level.realSite ? 320 : 175;
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-
-    // Translucent dark radar disc
-    ctx.fillStyle = 'rgba(12, 16, 26, 0.72)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(103, 182, 189, 0.7)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Inner range ring & crosshairs
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
-    ctx.moveTo(cx - r, cy);
-    ctx.lineTo(cx + r, cy);
-    ctx.moveTo(cx, cy - r);
-    ctx.lineTo(cx, cy + r);
-    ctx.stroke();
-
-    // Rotate samples into heading-up frame (forward = -Y on canvas, right = +X on canvas)
-    const fx = -Math.sin(racer.yaw);
-    const fz = -Math.cos(racer.yaw);
-    const rx = Math.cos(racer.yaw);
-    const rz = -Math.sin(racer.yaw);
-
-    let sumW = 0;
-    let coreRight = 0;
-    let coreFwd = 0;
-
-    for (const s of racer.varioSamples || []) {
-      const dx = s.x - racer.x;
-      const dz = s.z - racer.z;
-      const right = dx * rx + dz * rz;
-      const fwd = dx * fx + dz * fz;
-      const sx = cx + (right / radarRange) * (r - 6);
-      const sy = cy - (fwd / radarRange) * (r - 6);
-      if (Math.hypot(sx - cx, sy - cy) > r - 4) continue;
-
-      let col = 'rgba(159, 159, 159, 0.5)';
-      let dotR = 2.2;
-      if (s.vy >= 3.0) {
-        col = '#94e089';
-        dotR = 4.2;
-      } else if (s.vy >= 0.8) {
-        col = '#bfce72';
-        dotR = 3.2;
-      } else if (s.vy <= -2.8) {
-        col = 'rgba(224, 72, 56, 0.65)';
-        dotR = 2.4;
-      }
-
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (s.vy > 0.8) {
-        const w = s.vy * s.vy;
-        sumW += w;
-        coreRight += right * w;
-        coreFwd += fwd * w;
-      }
-    }
-
-    // Estimated thermal core ring (from pilot's own lift history)
-    if (sumW > 0) {
-      const estX = cx + (coreRight / sumW / radarRange) * (r - 6);
-      const estY = cy - (coreFwd / sumW / radarRange) * (r - 6);
-      if (Math.hypot(estX - cx, estY - cy) <= r - 8) {
-        ctx.strokeStyle = '#94e089';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.arc(estX, estY, 10, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-    }
-
-    // Glider nose triangle at center pointing up
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 6);
-    ctx.lineTo(cx - 5, cy + 4);
-    ctx.lineTo(cx + 5, cy + 4);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.font = '700 9px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#67b6bd';
-    ctx.fillText('THERMAL ASSIST', cx, cy - r - 5);
-    ctx.restore();
   }
 
   drawMiniMap(ctx, W, H, level, racer, remoteRacer, showRemote, wind, isTouchDevice = false, touchStickSide = 'right', touchBounds = null) {

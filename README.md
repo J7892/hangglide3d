@@ -51,7 +51,7 @@ Then open http://localhost:8000 in a browser.
 - **Mountain Ridges & Hazards:** Slope-gradient windward ridge lift, dependable pre-ridge & pre-lake thermals, **lee-side mountain rotor turbulence** with subtle wing-roll tugs and `LEE SINK — TURBULENCE` warning in Moderate/Strong wind (non-Vario mode), purple sink zones, desert dust devils, and storm clouds with static charge and 3D lightning (procedural/random courses only).
 - **Lighting & Atmosphere:** **Midday** and **Golden Hour** lighting, cloudbase mist, high-speed wind streaks, glider ground shadow on approach, and touchdown scoring (`BULLSEYE!`, `SMOOTH LANDING!`, `SOFT FLARE LANDING`, `SOLID LANDING`, `FIRM TOUCHDOWN`, plus `HOME RUN!` on the Rogers Centre field).
 - **Vario Mode:** Hides thermal/sink visuals, VSI bar, and `LEE SINK`/`RIDGE LIFT` text cues — fly by variometer audio beeps, wing feel, and soaring birds (2 staggered birds per thermal on procedural/random courses; 3-bird kettles on real/city sites).
-- **Flight Instruments:** Top-down **Mini XC Map** (`Tab` on desktop, `MAP: ON/OFF` in Flight Options on mobile) with live breadcrumb trail and satellite backdrop, XCSoar-style **Thermal Assist** circling radar, heading compass tape, wind vector dial, and live WGS84 GPS readout.
+- **Flight Instruments:** Top-down **Mini XC Map** (`Tab` on desktop, `MAP: ON/OFF` in Flight Options on mobile) with live breadcrumb trail and satellite backdrop, heading compass tape, wind vector dial, and live WGS84 GPS readout.
 
 ## Controls
 
