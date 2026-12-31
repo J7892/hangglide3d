@@ -837,6 +837,132 @@ kbd {
   max-width: min(94vw, 560px);
 }
 
+.net-dialog.net-wizard {
+  width: min(95vw, 660px);
+  max-width: min(95vw, 660px);
+  max-height: calc(100dvh - 14px);
+  overflow-y: auto;
+}
+
+.net-wizard .net-dialog-inner {
+  padding: 13px 15px;
+  gap: 9px;
+}
+
+.net-step {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.net-step[hidden] {
+  display: none;
+}
+
+.net-role-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.net-role-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 5px;
+  padding: 14px 13px;
+  background: rgba(64, 49, 141, 0.28);
+  border: 1.5px solid rgba(120, 105, 196, 0.72);
+  border-radius: 8px;
+}
+
+.net-role-card:hover {
+  background: rgba(64, 49, 141, 0.55);
+  border-color: var(--c64-focus);
+}
+
+.net-role-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--c64-focus);
+}
+
+.net-role-desc {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.38;
+  color: #d4cec2;
+  letter-spacing: 0.02em;
+}
+
+.net-code-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  background: rgba(103, 182, 189, 0.14);
+  border: 1.5px solid rgba(103, 182, 189, 0.65);
+}
+
+.net-code-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.net-code-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--c64-cyan);
+}
+
+.net-code-value {
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  color: var(--c64-focus);
+}
+
+.net-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+}
+
+.net-guest-grid {
+  grid-template-columns: 1fr;
+}
+
+.net-settings-grid .menu-row {
+  padding: 4px 8px;
+  font-size: 0.7rem;
+}
+
+.net-join-btn {
+  background: var(--c64-blue);
+  border-color: var(--c64-focus);
+  color: var(--c64-focus);
+  min-width: 82px;
+}
+
+.net-footer-split {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 520px) and (orientation: portrait) {
+  .net-role-grid,
+  .net-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .net-dialog::backdrop {
   background: rgba(0, 0, 0, 0.72);
 }

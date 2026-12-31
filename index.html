@@ -123,22 +123,63 @@
     </div>
   </dialog>
 
-  <!-- Network 2P Dialog -->
-  <dialog id="net-dialog" class="net-dialog" aria-labelledby="net-dialog-title">
+  <!-- Network 2P Setup Wizard Dialog -->
+  <dialog id="net-dialog" class="net-dialog net-wizard" aria-labelledby="net-dialog-title">
     <div class="net-dialog-inner">
-      <h2 id="net-dialog-title">NETWORK 2P RACE (WI-FI / P2P)</h2>
-      <p class="net-hint">Connect two devices on the same Wi-Fi or internet using a 4-character room code.</p>
-      <div class="net-actions">
-        <button id="btn-net-host" type="button">HOST GAME (GET CODE)</button>
+      <div class="guide-header">
+        <h2 id="net-dialog-title">NETWORK 2P RACE</h2>
+        <button id="btn-net-close-x" type="button" class="guide-close-x" aria-label="Close">✕</button>
+      </div>
+
+      <!-- Step 1: Choose Role -->
+      <div id="net-step-role" class="net-step">
+        <p class="net-hint">Connect over Wi-Fi or internet using a 4-character room code. Once both players connect, you go straight to the launch cliff.</p>
+        <div class="net-role-grid">
+          <button id="btn-net-choose-host" type="button" class="net-role-card">
+            <span class="net-role-title">HOST A GAME</span>
+            <span class="net-role-desc">Get a room code &amp; pick the course, weather &amp; your wing.</span>
+          </button>
+          <button id="btn-net-choose-join" type="button" class="net-role-card">
+            <span class="net-role-title">JOIN A GAME</span>
+            <span class="net-role-desc">Enter your friend's code &amp; pick only your own wing &amp; controls.</span>
+          </button>
+        </div>
+        <div class="net-footer">
+          <button id="btn-net-cancel" type="button">CANCEL</button>
+        </div>
+      </div>
+
+      <!-- Step 2A: Host Setup + Live Room Code -->
+      <div id="net-step-host" class="net-step" hidden>
+        <div class="net-code-banner">
+          <div class="net-code-group">
+            <span class="net-code-label">ROOM CODE</span>
+            <span id="net-room-code" class="net-code-value">----</span>
+          </div>
+          <button id="btn-net-copy" type="button">COPY</button>
+        </div>
+        <div id="net-host-settings" class="net-settings-grid"></div>
+        <p id="net-host-status" class="net-status" role="status" aria-live="polite">WAITING FOR PLAYER 2...</p>
+        <div class="net-footer net-footer-split">
+          <button id="btn-net-host-back" type="button">← BACK</button>
+          <button id="btn-net-host-cancel" type="button">CANCEL</button>
+        </div>
+      </div>
+
+      <!-- Step 2B: Guest Join + Personal Controls Only -->
+      <div id="net-step-guest" class="net-step" hidden>
         <div class="net-join-row">
           <label for="net-code-input" class="visually-hidden">4-character room code</label>
           <input id="net-code-input" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
-          <button id="btn-net-join" type="button">JOIN</button>
+          <button id="btn-net-join" type="button" class="net-join-btn">JOIN</button>
         </div>
-      </div>
-      <p id="net-status" class="net-status" role="status" aria-live="polite">READY</p>
-      <div class="net-footer">
-        <button id="btn-net-cancel" type="button">CANCEL</button>
+        <p class="net-hint">Course, route, weather &amp; Vario Mode are set by the Host. Just pick your own setup:</p>
+        <div id="net-guest-settings" class="net-settings-grid net-guest-grid"></div>
+        <p id="net-guest-status" class="net-status" role="status" aria-live="polite">ENTER THE 4-CHAR ROOM CODE</p>
+        <div class="net-footer net-footer-split">
+          <button id="btn-net-guest-back" type="button">← BACK</button>
+          <button id="btn-net-guest-cancel" type="button">CANCEL</button>
+        </div>
       </div>
     </div>
   </dialog>

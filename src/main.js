@@ -83,11 +83,26 @@ const mobMainMenu = document.getElementById('mob-main-menu');
 const mobResume = document.getElementById('mob-resume');
 
 const netDialog = document.getElementById('net-dialog');
-const btnNetHost = document.getElementById('btn-net-host');
-const btnNetJoin = document.getElementById('btn-net-join');
+const btnNetCloseX = document.getElementById('btn-net-close-x');
+const netStepRole = document.getElementById('net-step-role');
+const netStepHost = document.getElementById('net-step-host');
+const netStepGuest = document.getElementById('net-step-guest');
+const btnNetChooseHost = document.getElementById('btn-net-choose-host');
+const btnNetChooseJoin = document.getElementById('btn-net-choose-join');
 const btnNetCancel = document.getElementById('btn-net-cancel');
+const netRoomCodeEl = document.getElementById('net-room-code');
+const btnNetCopy = document.getElementById('btn-net-copy');
+const netHostSettings = document.getElementById('net-host-settings');
+const netHostStatus = document.getElementById('net-host-status');
+const btnNetHostBack = document.getElementById('btn-net-host-back');
+const btnNetHostCancel = document.getElementById('btn-net-host-cancel');
 const netCodeInput = document.getElementById('net-code-input');
-const netStatus = document.getElementById('net-status');
+const btnNetJoin = document.getElementById('btn-net-join');
+const netGuestSettings = document.getElementById('net-guest-settings');
+const netGuestStatus = document.getElementById('net-guest-status');
+const btnNetGuestBack = document.getElementById('btn-net-guest-back');
+const btnNetGuestCancel = document.getElementById('btn-net-guest-cancel');
+let activeNetStep = 'role';
 
 const guideDialog = document.getElementById('guide-dialog');
 const btnGuideClose = document.getElementById('btn-guide-close');
@@ -868,7 +883,8 @@ function renderOverlay() {
     const cta = document.createElement('button');
     cta.type = 'button';
     cta.className = 'overlay-cta';
-    cta.textContent = 'START FLIGHT (SPACE / ENTER)';
+    const curMode = GAME_MODES[selectedModeIdx % GAME_MODES.length].id;
+    cta.textContent = curMode === 'net_2p' ? 'HOST / JOIN 2P RACE' : 'START FLIGHT (SPACE / ENTER)';
     cta.addEventListener('click', startNewGame);
     ctaRow.appendChild(cta);
 
@@ -882,7 +898,7 @@ function renderOverlay() {
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
-    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v55';
+    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v56';
     overlayBody.appendChild(hint);
   } else if (state === 'paused') {
     if (isPausedByOpponent()) {
@@ -1158,9 +1174,7 @@ async function startNewGame() {
 
   if (gameMode === 'net_2p' && !netManager.isConnected()) {
     if (netDialog && !netDialog.open) {
-      netStatus.textContent = 'CHOOSE HOST OR ENTER CODE';
-      netStatus.classList.remove('is-error');
-      netDialog.showModal();
+      openNetWizard();
     }
     return;
   }
@@ -2041,11 +2055,75 @@ function updatePlaying(dt) {
   handleFlightOutcomes(localStatus);
 }
 
+// Network 2P Setup Wizard helpers
+function setNetStatus(msg, isError = false) {
+  const target = activeNetStep === 'guest' ? netGuestStatus : netHostStatus;
+  if (!target) return;
+  target.textContent = msg;
+  target.classList.toggle('is-error', isError);
+}
+
+function renderNetWizardSettings() {
+  const allItems = getTitleMenuItems();
+  const buildRows = (container, labels) => {
+    if (!container) return;
+    container.innerHTML = '';
+    for (const label of labels) {
+      const item = allItems.find((r) => r.label === label);
+      if (!item) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.disabled = Boolean(item.disabled);
+      btn.className = `menu-row${item.disabled ? ' is-disabled' : ''}`;
+      const badgeHtml = item.badge
+        ? `<span class="diff-badge tone-${item.badge.tone}">${item.badge.label}</span>`
+        : '';
+      btn.innerHTML = `<span>${item.label}</span><span class="row-val">${item.val}${badgeHtml}</span>`;
+      btn.addEventListener('click', () => {
+        if (item.disabled || !item.onChange) return;
+        sidAudio.ensureContext();
+        item.onChange(1);
+        renderNetWizardSettings();
+      });
+      container.appendChild(btn);
+    }
+  };
+  buildRows(netHostSettings, [
+    'COURSE',
+    'ROUTE',
+    'SERIES',
+    'DIFFICULTY',
+    'WIND',
+    'TIME',
+    'VARIO MODE',
+    'WING',
+    'CONTROLS',
+    'PITCH',
+  ]);
+  buildRows(netGuestSettings, ['WING', 'CONTROLS', 'PITCH']);
+}
+
+function showNetStep(step) {
+  activeNetStep = step;
+  if (netStepRole) netStepRole.hidden = step !== 'role';
+  if (netStepHost) netStepHost.hidden = step !== 'host';
+  if (netStepGuest) netStepGuest.hidden = step !== 'guest';
+  renderNetWizardSettings();
+}
+
+function openNetWizard() {
+  showNetStep('role');
+  if (netDialog && !netDialog.open) netDialog.showModal();
+}
+
+function closeNetWizard() {
+  netManager.cleanup();
+  if (netDialog && netDialog.open) netDialog.close();
+}
+
 // Network message handling
 netManager.onStatus = (msg, isError = false) => {
-  if (!netStatus) return;
-  netStatus.textContent = msg;
-  netStatus.classList.toggle('is-error', isError);
+  setNetStatus(msg, isError);
 };
 
 netManager.onConnected = (role) => {
@@ -2514,12 +2592,76 @@ if (mobileDrawer) {
   });
 }
 
-btnNetHost.addEventListener('click', () => netManager.hostGame());
-btnNetJoin.addEventListener('click', () => netManager.joinGame(netCodeInput.value));
-btnNetCancel.addEventListener('click', () => {
-  netManager.cleanup();
-  netDialog.close();
-});
+if (btnNetCloseX) btnNetCloseX.addEventListener('click', closeNetWizard);
+if (btnNetCancel) btnNetCancel.addEventListener('click', closeNetWizard);
+if (btnNetHostCancel) btnNetHostCancel.addEventListener('click', closeNetWizard);
+if (btnNetGuestCancel) btnNetGuestCancel.addEventListener('click', closeNetWizard);
+if (btnNetHostBack) {
+  btnNetHostBack.addEventListener('click', () => {
+    netManager.cleanup();
+    if (netRoomCodeEl) netRoomCodeEl.textContent = '----';
+    showNetStep('role');
+  });
+}
+if (btnNetGuestBack) {
+  btnNetGuestBack.addEventListener('click', () => {
+    netManager.cleanup();
+    showNetStep('role');
+  });
+}
+if (btnNetChooseHost) {
+  btnNetChooseHost.addEventListener('click', () => {
+    sidAudio.ensureContext();
+    showNetStep('host');
+    netManager.hostGame();
+    if (netRoomCodeEl) netRoomCodeEl.textContent = netManager.roomCode || '----';
+    if (btnNetCopy) btnNetCopy.textContent = 'COPY';
+  });
+}
+if (btnNetChooseJoin) {
+  btnNetChooseJoin.addEventListener('click', () => {
+    sidAudio.ensureContext();
+    showNetStep('guest');
+    setNetStatus('ENTER THE 4-CHAR ROOM CODE', false);
+    if (netCodeInput) netCodeInput.focus();
+  });
+}
+if (btnNetCopy) {
+  btnNetCopy.addEventListener('click', async () => {
+    const code = netManager.roomCode || '';
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      btnNetCopy.textContent = 'COPIED!';
+      setTimeout(() => {
+        if (btnNetCopy) btnNetCopy.textContent = 'COPY';
+      }, 1500);
+    } catch {
+      btnNetCopy.textContent = code;
+    }
+  });
+}
+if (btnNetJoin) {
+  btnNetJoin.addEventListener('click', () => {
+    sidAudio.ensureContext();
+    netManager.joinGame(netCodeInput.value);
+  });
+}
+if (netCodeInput) {
+  netCodeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      sidAudio.ensureContext();
+      netManager.joinGame(netCodeInput.value);
+    }
+  });
+}
+if (netDialog) {
+  netDialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    closeNetWizard();
+  });
+}
 
 // Touch controls
 function bindTouchHold(el, keyName, onTap = null) {
