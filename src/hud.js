@@ -1,6 +1,6 @@
 // Translucent First-Person Cockpit HUD (Canvas 2D Overlay)
 
-import { MAX_FLIGHT_Y, getPolarSink, getWindAt, sampleTerrainHeight } from './world.js';
+import { MAX_FLIGHT_Y, getPolarSink, getWindAt, sampleLandingSurfaceHeight, sampleTerrainHeight } from './world.js';
 import { getAirspeed, getWingSpecs } from './physics.js';
 import { worldToLatLon } from './realsite.js';
 
@@ -104,7 +104,7 @@ export class FlightHud {
     const groundspeed = flying ? racer.groundSpeed : 0;
     const isMetric = speedUnits === 'kmh';
     const altUnit = isMetric ? 'M' : 'FT';
-    const terrainY = sampleTerrainHeight(racer.x, racer.z, level);
+    const terrainY = sampleLandingSurfaceHeight(racer.x, racer.z, level);
     let altMeters;
     let aglMeters;
     if (level.realSite?.meta) {

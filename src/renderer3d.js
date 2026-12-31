@@ -4,6 +4,7 @@ import {
   CLIFF_Y,
   CLIFF_Z,
   WORLD_HALF_W,
+  sampleLandingSurfaceHeight,
   sampleTerrainHeight,
   getWindAt,
 } from './world.js';
@@ -2015,10 +2016,13 @@ export class Renderer3D {
       return;
     }
     const wt = remoteRacer.wing === 'para' ? 'para' : 'hang';
-    if (!this.remoteWing || this.remoteWingType !== wt) {
+    const cMain = remoteRacer.wingColors?.isCustom ? remoteRacer.wingColors.main : 0x55a049;
+    const cAccent = remoteRacer.wingColors?.isCustom ? remoteRacer.wingColors.accent : 0xbfce72;
+    const remoteKey = `${wt}:${cMain}:${cAccent}`;
+    if (!this.remoteWing || this.remoteWingKey !== remoteKey) {
       if (this.remoteWing) this.scene.remove(this.remoteWing);
-      this.remoteWing = createThirdPersonWing(wt, 0x55a049, 0xbfce72);
-      this.remoteWingType = wt;
+      this.remoteWing = createThirdPersonWing(wt, cMain, cAccent);
+      this.remoteWingKey = remoteKey;
       this.scene.add(this.remoteWing);
     }
     this.remoteWing.visible = true;
@@ -2165,13 +2169,22 @@ export class Renderer3D {
         w.mesh.visible = false;
         continue;
       }
-      // Place wisps on the windward face of the mountain
-      const windAng = Math.atan2(-wind.wz, -wind.wx);
-      const spread = ((w.index / 5) - 0.5) * 1.1;
-      const ang = windAng + spread;
-      const distFactor = 0.45 + ((w.index * 0.17) % 0.35);
-      const wx = m.x + Math.cos(ang) * m.rx * distFactor;
-      const wz = m.z + Math.sin(ang) * m.rz * distFactor;
+      // Place wisps on the windward face of the mountain / cross-valley ridge
+      let wx;
+      let wz;
+      if (m.isRidge) {
+        wx = -250 + (w.index / 5) * 500 + Math.sin(w.index * 2.1 + m.seed) * 28;
+        const windSign = wind.wz >= 0 ? -1 : 1; // Wind blowing toward +Z hits -Z slope, and vice versa
+        const slopeFrac = 0.35 + ((w.index * 0.17) % 0.36);
+        wz = m.z + windSign * m.rz * slopeFrac;
+      } else {
+        const windAng = Math.atan2(-wind.wz, -wind.wx);
+        const spread = (w.index / 5 - 0.5) * 1.1;
+        const ang = windAng + spread;
+        const distFactor = 0.45 + ((w.index * 0.17) % 0.35);
+        wx = m.x + Math.cos(ang) * m.rx * distFactor;
+        wz = m.z + Math.sin(ang) * m.rz * distFactor;
+      }
       const gy = sampleTerrainHeight(wx, wz, level);
       const rise = ((elapsed * 0.45 + w.index * 0.2) % 1) * 32;
       w.mesh.position.set(wx, gy + 6 + rise, wz);
@@ -2352,7 +2365,7 @@ export class Renderer3D {
         }
         const rawT = localRacer.state === 'crashed' ? 1 : localRacer.crashProgress || 0;
         const flipT = 1 - Math.pow(1 - rawT, 3); // Ease-out flip
-        const groundY = sampleTerrainHeight(localRacer.x, localRacer.z, level);
+        const groundY = sampleLandingSurfaceHeight(localRacer.x, localRacer.z, level);
 
         this.playerThirdWing.visible = true;
         // Slight bounce up while flipping over, then settle wrecked onto the ground
@@ -2445,7 +2458,7 @@ export class Renderer3D {
 
     // 10b. Update glider ground shadow (fades in smoothly below 140u AGL for landing approach)
     if (state !== 'title' && localRacer.state !== 'crashed' && !localRacer.splashed) {
-      const groundY = sampleTerrainHeight(localRacer.x, localRacer.z, level);
+      const groundY = sampleLandingSurfaceHeight(localRacer.x, localRacer.z, level);
       const agl = Math.max(0, localRacer.y - groundY);
       if (agl < 140) {
         const prox = 1 - agl / 140;

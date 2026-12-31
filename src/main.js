@@ -872,7 +872,7 @@ function renderOverlay() {
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
-    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v51';
+    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v52';
     overlayBody.appendChild(hint);
   } else if (state === 'paused') {
     overlayTitle.textContent = 'PAUSED';
@@ -1595,12 +1595,25 @@ function updateThermalsAndHazards(dt) {
   }
 
   for (const dd of level.dustDevils) {
-    dd.x += (level.windX * 0.4 + Math.sin(elapsed * 0.5 + dd.phase) * 3) * dt;
-    dd.z += level.windZ * 0.4 * dt;
-    if (dd.z > -100) dd.z = level.pylonZ + 80;
-    if (dd.z < level.pylonZ + 60) dd.z = -120;
-    if (dd.x < -300) dd.x = 300;
-    if (dd.x > 300) dd.x = -300;
+    let nx = dd.x + (level.windX * 0.4 + Math.sin(elapsed * 0.5 + dd.phase) * 3) * dt;
+    let nz = dd.z + level.windZ * 0.4 * dt;
+    if (nz > -100) nz = level.pylonZ + 80;
+    if (nz < level.pylonZ + 60) nz = -120;
+    if (nx < -300) nx = 300;
+    if (nx > 300) nx = -300;
+
+    // Keep drifting dust devils off cross-valley mountain ridges and lakes (hop past obstacle onto flat desert floor)
+    const hitRidge = (level.mountains || []).find((m) => Math.abs(nz - m.z) <= m.rz + 32);
+    if (hitRidge) {
+      const dir = level.windZ >= 0 ? 1 : -1;
+      nz = dir > 0 ? hitRidge.z + hitRidge.rz + 38 : hitRidge.z - hitRidge.rz - 38;
+      if (nz > -100) nz = level.pylonZ + 80;
+      if (nz < level.pylonZ + 60) nz = -120;
+    }
+    if (!isOverWater(level, nz, 35) && sampleTerrainHeight(nx, nz, level) <= 10) {
+      dd.x = nx;
+      dd.z = nz;
+    }
   }
 }
 
@@ -1975,6 +1988,8 @@ function updatePlaying(dt) {
         p: lr.pitch,
         r: lr.roll,
         w: lr.wing,
+        cm: lr.wingColors?.isCustom ? lr.wingColors.main : null,
+        ca: lr.wingColors?.isCustom ? lr.wingColors.accent : null,
         leg: lr.leg,
         st: lr.state,
         fin: lr.finished,
@@ -2031,6 +2046,11 @@ function applyNetRacer(target, data) {
   target.pitch = data.p ?? 0;
   target.roll = data.r ?? 0;
   target.wing = data.w === 'para' ? 'para' : 'hang';
+  if (typeof data.cm === 'number' && typeof data.ca === 'number') {
+    target.wingColors = { main: data.cm, accent: data.ca, isCustom: true };
+  } else {
+    target.wingColors = null;
+  }
   target.leg = data.leg || 'out';
   target.state = data.st || 'flying';
   target.finished = Boolean(data.fin);

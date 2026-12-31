@@ -124,6 +124,11 @@ export function createHangGliderCockpit() {
     frameGroup,
     varioLedMat,
     update(racer, elapsed) {
+      const cMain = racer.wingColors?.isCustom ? racer.wingColors.main : 0xe64833;
+      const cAcc = racer.wingColors?.isCustom ? racer.wingColors.accent : 0xf7c948;
+      wingSailMat.color.setHex(cMain);
+      accentSailMat.color.setHex(cAcc);
+
       // Physical weight-shift feel: pushing bar forward flares, pulling bar in dives
       const targetZ = racer.pitch * 0.14;
       const targetX = -racer.roll * 0.22;
@@ -248,6 +253,11 @@ export function createParagliderCockpit() {
     canopyGroup,
     varioLedMat,
     update(racer, elapsed) {
+      const cMain = racer.wingColors?.isCustom ? racer.wingColors.main : 0x2b8cbe;
+      const cAcc = racer.wingColors?.isCustom ? racer.wingColors.accent : 0xf7c948;
+      cellMatA.color.setHex(cMain);
+      cellMatB.color.setHex(cAcc);
+
       // Brake toggles pull down on turn / flare
       const flarePull = Math.max(0, -racer.pitch) * 0.18;
       const leftPull = Math.max(0, -racer.roll) * 0.28 + flarePull;

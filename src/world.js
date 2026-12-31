@@ -763,6 +763,26 @@ export function sampleTerrainHeight(x, z, level) {
 }
 
 /**
+ * Landable ground surface height at (x, z), accounting for elevated landable landmarks
+ * such as the open Rogers Centre / SkyDome baseball field.
+ */
+export function sampleLandingSurfaceHeight(x, z, level) {
+  const extraLms = level?.realSite?.meta?.extraLandmarks;
+  if (Array.isArray(extraLms)) {
+    for (let i = 0; i < extraLms.length; i++) {
+      const lm = extraLms[i];
+      if (lm.type === 'rogers_centre') {
+        const s = lm.scale || 0.884;
+        if (Math.hypot(x - lm.x, z - lm.z) < 72 * s) {
+          return lm.y + 8.3 * s;
+        }
+      }
+    }
+  }
+  return sampleTerrainHeight(x, z, level);
+}
+
+/**
  * Wind vector (wx, wz) at position (z, y, elapsed), with:
  * - User-selected wind strength multiplier (LIGHT / MODERATE / STRONG)
  * - Altitude wind gradient (calmer near ground, stronger aloft near ridges/cloudbase)
@@ -1457,19 +1477,7 @@ export function seedHazardsAndThermals(level, levelIndex, diff) {
       level.thermals.push(house);
     }
 
-    // Dependable pre-ridge trigger thermals so pilots arriving low can climb over each barrier
-  for (const m of level.mountains || []) {
-    if (!m.isRidge) continue;
-    const preZ = m.z + m.rz + 72;
-    if (preZ < -100 && !isOverWater(level, preZ, 50)) {
-      const rx = Math.max(-240, Math.min(240, m.passX + Math.round((Math.random() - 0.5) * 140)));
-      const th = createThermalAt(rx, preZ, level, 13.5 * tMult, 88, true);
-      th.life = 999;
-      level.thermals.push(th);
-    }
-  }
-
-  const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
+    const targetCount = Math.max(10, 14 + diff.initialThermalsDelta);
     // 1) Seed half of initial thermals on best sunny ridge triggers near launch & along active corridor
     const localTarget = Math.min(targetCount, Math.max(6, Math.round(targetCount * 0.55)));
     const fx = -Math.sin(level.launchYaw || 0);

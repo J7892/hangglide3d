@@ -245,6 +245,7 @@ export function getWingCatalog() {
     colors: {
       main: hexToInt(g.colorMain, 0xe64833),
       accent: hexToInt(g.colorAccent, 0xf7c948),
+      isCustom: true,
     },
     custom: g,
   }));
@@ -255,7 +256,7 @@ export function getWingCatalog() {
       shortLabel: 'HANG',
       baseWing: 'hang',
       specs: WINGS.hang,
-      colors: { main: 0xe64833, accent: 0xf7c948 },
+      colors: { main: 0xe64833, accent: 0xf7c948, isCustom: false },
       custom: null,
     },
     {
@@ -264,7 +265,7 @@ export function getWingCatalog() {
       shortLabel: 'PARA',
       baseWing: 'para',
       specs: WINGS.para,
-      colors: { main: 0xe64833, accent: 0xf7c948 },
+      colors: { main: 0xe64833, accent: 0xf7c948, isCustom: false },
       custom: null,
     },
     ...custom,
