@@ -258,9 +258,19 @@ let matchWinnerText = '';
 let raceWinner = 0;
 let matchWins = [0, 0]; // [host/P1 wins, guest/P2 wins] across a series
 let netResult = null; // Unified Network 2P result packet
+let pausedBy = null; // null | 'host' | 'guest' in Network 2P
 
 function isNetGuest() {
   return gameMode === 'net_2p' && netManager.role === 'guest' && netManager.isConnected();
+}
+
+function isPausedByOpponent() {
+  return (
+    gameMode === 'net_2p' &&
+    netManager.isConnected() &&
+    pausedBy !== null &&
+    pausedBy !== netManager.role
+  );
 }
 
 function formatNetResultForLocal(res) {
@@ -872,12 +882,17 @@ function renderOverlay() {
 
     const hint = document.createElement('div');
     hint.className = 'overlay-hint';
-    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v54';
+    hint.textContent = '↑/↓ SELECT · ←/→ CHANGE · SPACE LAUNCH · TAB MAP · ? PILOT GUIDE · v55';
     overlayBody.appendChild(hint);
   } else if (state === 'paused') {
-    overlayTitle.textContent = 'PAUSED';
-    addStat('FLIGHT PAUSED', 'accent');
-    addCta('RESUME (SPACE)', togglePause);
+    if (isPausedByOpponent()) {
+      overlayTitle.textContent = 'PAUSED BY OPPONENT';
+      addStat('WAITING FOR OPPONENT TO RESUME...', 'accent');
+    } else {
+      overlayTitle.textContent = 'PAUSED';
+      addStat('FLIGHT PAUSED', 'accent');
+      addCta('RESUME (SPACE)', togglePause);
+    }
   } else if (state === 'confirm_menu') {
     overlayTitle.textContent = 'RETURN TO MAIN MENU?';
     addStat('Your current flight will end.', 'warn');
@@ -1065,6 +1080,8 @@ function resetRacers() {
   applyWingToRacer(racer2, selWing);
   racer2.ai = gameMode === '1p_pilot' ? createPilot3D(selectedPilotIdx) : null;
   raceWinner = 0;
+  pausedBy = null;
+  if (btnPause) btnPause.disabled = false;
   varioBeepTimer = 0;
   staticBeepTimer = 0;
   lightningFlash = 0;
@@ -1336,14 +1353,29 @@ function continueAfterSummary() {
 
 function togglePause() {
   const lr = getLocalRacer();
+  const isNet = gameMode === 'net_2p' && netManager.isConnected();
   if (state === 'playing' && lr.state !== 'ready') {
     state = 'paused';
+    pausedBy = isNet ? netManager.role : null;
+    if (isNet) {
+      netManager.send({ t: 'pause', paused: true, by: netManager.role });
+    }
     sidAudio.updateWindRush(0, false);
+    btnPause.disabled = false;
     btnPause.setAttribute('aria-pressed', 'true');
     btnPause.textContent = 'RESUME';
     renderOverlay();
   } else if (state === 'paused') {
+    if (isPausedByOpponent()) {
+      showBanner('WAITING FOR OPPONENT TO RESUME', 1.4);
+      return;
+    }
     state = 'playing';
+    pausedBy = null;
+    if (isNet) {
+      netManager.send({ t: 'pause', paused: false });
+    }
+    btnPause.disabled = false;
     btnPause.setAttribute('aria-pressed', 'false');
     btnPause.textContent = 'PAUSE';
     renderOverlay();
@@ -1386,6 +1418,8 @@ function returnToMenu() {
   if (netManager.isConnected()) netManager.cleanup();
   if (netDialog && netDialog.open) netDialog.close();
   sidAudio.updateWindRush(0, false);
+  pausedBy = null;
+  btnPause.disabled = false;
   btnPause.setAttribute('aria-pressed', 'false');
   btnPause.textContent = 'PAUSE';
   state = 'title';
@@ -2151,8 +2185,33 @@ netManager.onMessage = async (msg) => {
     if (Array.isArray(msg.dd)) level.dustDevils = msg.dd;
   } else if (msg.t === 'p2' && netManager.role === 'host') {
     applyNetRacer(racer2, msg);
+  } else if (msg.t === 'pause') {
+    if (msg.paused) {
+      if (state === 'playing') {
+        state = 'paused';
+        pausedBy = msg.by === 'guest' ? 'guest' : 'host';
+        mobileDrawerPausedFlight = false;
+        sidAudio.updateWindRush(0, false);
+        btnPause.disabled = isPausedByOpponent();
+        btnPause.setAttribute('aria-pressed', 'true');
+        btnPause.textContent = isPausedByOpponent() ? 'PAUSED' : 'RESUME';
+        renderOverlay();
+      }
+    } else if (state === 'paused') {
+      state = 'playing';
+      pausedBy = null;
+      mobileDrawerPausedFlight = false;
+      btnPause.disabled = false;
+      btnPause.setAttribute('aria-pressed', 'false');
+      btnPause.textContent = 'PAUSE';
+      showBanner('RESUMED!', 1.5);
+      renderOverlay();
+      glCanvas.focus();
+    }
   } else if (msg.t === 'result') {
     netResult = msg;
+    pausedBy = null;
+    btnPause.disabled = false;
     if (Array.isArray(msg.wins) && msg.wins.length === 2) {
       matchWins = [msg.wins[0], msg.wins[1]];
     }
@@ -2163,6 +2222,8 @@ netManager.onMessage = async (msg) => {
     sidAudio.updateWindRush(0, false);
     renderOverlay();
   } else if (msg.t === 'victory') {
+    pausedBy = null;
+    btnPause.disabled = false;
     if (Array.isArray(msg.wins) && msg.wins.length === 2) {
       matchWins = [msg.wins[0], msg.wins[1]];
     }
@@ -2356,9 +2417,17 @@ function openMobileDrawer() {
   if (!mobileDrawer || mobileDrawer.open) return;
   sidAudio.ensureContext();
   if (state === 'playing' && getLocalRacer().state !== 'ready') {
+    const isNet = gameMode === 'net_2p' && netManager.isConnected();
     mobileDrawerPausedFlight = true;
     state = 'paused';
+    pausedBy = isNet ? netManager.role : null;
+    if (isNet) {
+      netManager.send({ t: 'pause', paused: true, by: netManager.role });
+    }
     sidAudio.updateWindRush(0, false);
+    btnPause.disabled = false;
+    btnPause.setAttribute('aria-pressed', 'true');
+    btnPause.textContent = 'RESUME';
   } else {
     mobileDrawerPausedFlight = false;
   }
@@ -2368,8 +2437,16 @@ function openMobileDrawer() {
 
 function closeMobileDrawer() {
   if (mobileDrawer && mobileDrawer.open) mobileDrawer.close();
-  if (mobileDrawerPausedFlight && state === 'paused') {
+  if (mobileDrawerPausedFlight && state === 'paused' && !isPausedByOpponent()) {
+    const isNet = gameMode === 'net_2p' && netManager.isConnected();
     state = 'playing';
+    pausedBy = null;
+    if (isNet) {
+      netManager.send({ t: 'pause', paused: false });
+    }
+    btnPause.disabled = false;
+    btnPause.setAttribute('aria-pressed', 'false');
+    btnPause.textContent = 'PAUSE';
     renderOverlay();
   }
   mobileDrawerPausedFlight = false;
@@ -2717,17 +2794,25 @@ function loop(now) {
     window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0
   );
 
-  // Hide mobile GO button once launched and actively flying; show Pause fab only during flight/pause
+  // Hide mobile GO button once flying, when Guest cannot act (launch/results), or when paused by opponent
   if (touchAction) {
     const waitingToSkipAi =
       state === 'playing' &&
       gameMode === '1p_pilot' &&
       (localRacer.state === 'landed' || localRacer.state === 'crashed');
-    const hideGo = state === 'title' || (state === 'playing' && localRacer.state !== 'ready' && !waitingToSkipAi);
+    const guestCannotAct =
+      isNetGuest() && !(state === 'paused' && pausedBy === netManager.role);
+    const hideGo =
+      state === 'title' ||
+      guestCannotAct ||
+      (state === 'paused' && isPausedByOpponent()) ||
+      (state === 'playing' && localRacer.state !== 'ready' && !waitingToSkipAi);
     touchAction.hidden = hideGo;
   }
   if (mobileBtnPause) {
-    const canPause = (state === 'playing' && localRacer.state !== 'ready') || state === 'paused';
+    const canPause =
+      (state === 'playing' && localRacer.state !== 'ready') ||
+      (state === 'paused' && !isPausedByOpponent());
     mobileBtnPause.hidden = !canPause;
     mobileBtnPause.setAttribute('aria-pressed', String(state === 'paused'));
     mobileBtnPause.textContent = state === 'paused' ? '▶' : '⏸';
@@ -2787,6 +2872,7 @@ function loop(now) {
     isTouchDevice,
     touchStickSide,
     touchBounds,
+    isNetGuest: isNetGuest(),
   });
 
   requestAnimationFrame(loop);

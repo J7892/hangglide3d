@@ -76,6 +76,7 @@ export class FlightHud {
       isTouchDevice,
       touchStickSide,
       touchBounds,
+      isNetGuest,
     } = opts;
 
     // Lightning flash screen overlay
@@ -575,7 +576,12 @@ export class FlightHud {
 
       ctx.font = '700 17px ui-monospace, monospace';
       ctx.fillStyle = blink ? '#bfce72' : '#ffffff';
-      ctx.fillText(isTouchDevice ? 'PRESS GO TO LAUNCH' : 'PRESS SPACE TO LAUNCH', W * 0.5, boxY + 24);
+      const launchPrompt = isNetGuest
+        ? 'WAITING FOR HOST TO LAUNCH'
+        : isTouchDevice
+          ? 'PRESS GO TO LAUNCH'
+          : 'PRESS SPACE TO LAUNCH';
+      ctx.fillText(launchPrompt, W * 0.5, boxY + 24);
       ctx.font = '700 11px ui-monospace, monospace';
       ctx.fillStyle = '#67b6bd';
       const hint = isTouchDevice
