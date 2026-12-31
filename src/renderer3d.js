@@ -1512,16 +1512,7 @@ export class Renderer3D {
         return;
       }
       if (level.realSite.meta?.landmark) {
-        // Landmark rooftop launch (e.g. CN Tower EdgeWalk): place a windsock on the rim beside launch
-        const fx = -Math.sin(level.launchYaw);
-        const fz = -Math.cos(level.launchYaw);
-        const rx = Math.cos(level.launchYaw) * 11;
-        const rz = -Math.sin(level.launchYaw) * 11;
-        this.addWindSock(
-          level.launchX + fx * 18 + rx,
-          level.launchY - 1.2,
-          level.launchZ + fz * 18 + rz
-        );
+        // Landmark rooftop launch (3D cities): keep the launch deck clean with no windsock
         return;
       }
       // Mountain timber launch ramp positioned on the real ridge facing out over the valley
