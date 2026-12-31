@@ -135,9 +135,10 @@ export function createHangGliderCockpit() {
       frameGroup.position.x += (targetX - frameGroup.position.x) * 0.18;
       frameGroup.position.z += (targetZ - frameGroup.position.z) * 0.18;
 
-      // Subtle buffet vibration near stall
-      if (racer.buffetAmount > 0.02) {
-        const shake = racer.buffetAmount * 0.018;
+      // Subtle buffet vibration near stall or chop in lee-side rotor turbulence
+      const shakeAmt = Math.max(racer.buffetAmount, (racer.leeRotor || 0) * 0.45);
+      if (shakeAmt > 0.02) {
+        const shake = shakeAmt * 0.018;
         frameGroup.position.y = Math.sin(elapsed * 55) * shake;
         frameGroup.rotation.z = Math.cos(elapsed * 47) * shake * 1.4;
       } else {
@@ -268,8 +269,9 @@ export function createParagliderCockpit() {
       // Canopy swings slightly with pendulum lag
       canopyGroup.rotation.x = -racer.pitch * 0.08;
 
-      if (racer.buffetAmount > 0.02) {
-        const shake = racer.buffetAmount * 0.022;
+      const shakeAmt = Math.max(racer.buffetAmount, (racer.leeRotor || 0) * 0.45);
+      if (shakeAmt > 0.02) {
+        const shake = shakeAmt * 0.022;
         canopyGroup.position.y = Math.sin(elapsed * 48) * shake;
       } else {
         canopyGroup.position.y *= 0.85;

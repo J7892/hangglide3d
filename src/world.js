@@ -846,19 +846,35 @@ export function getRidgeEffectAt(level, x, y, z) {
 
   if (!level.mountains || level.mountains.length === 0) return 0;
 
-  // True slope-gradient ridge lift & leeward sink on procedural cross-valley ridges
+  // True slope-gradient ridge lift & lee-side rotor sink on procedural cross-valley ridges
   const h0 = sampleTerrainHeight(x, z, level);
   const agl = y - h0;
-  if (h0 < 12 || agl < 0 || agl > 85) return 0;
+  if (h0 < 12 || agl < 0 || agl > 110) return 0;
 
   const eps = 18;
   const dhdx = (sampleTerrainHeight(x + eps, z, level) - sampleTerrainHeight(x - eps, z, level)) / (2 * eps);
   const dhdz = (sampleTerrainHeight(x, z + eps, level) - sampleTerrainHeight(x, z - eps, level)) / (2 * eps);
-  // Wind blowing UPHILL (positive dot with terrain elevation gradient) produces ridge lift!
+  // Wind blowing UPHILL (positive dot with terrain elevation gradient) produces ridge lift;
+  // Wind blowing DOWNHILL produces lee-side sink & rotor turbulence (stronger in Moderate/Strong wind).
   const upslope = wind.wx * dhdx + wind.wz * dhdz;
-  const prox = Math.max(0, 1 - agl / 85);
-  if (upslope > 0.15) return Math.min(10.5, upslope * 2.2 * prox);
-  if (upslope < -0.15) return Math.max(-5.0, upslope * 1.0 * prox);
+  if (upslope > 0.15 && agl <= 85) {
+    const prox = Math.max(0, 1 - agl / 85);
+    return Math.min(10.5, upslope * 2.2 * prox);
+  }
+  if (upslope < -0.15) {
+    const windId = level.windLevelId || 'moderate';
+    if (windId === 'light') {
+      if (agl > 75) return 0;
+      const prox = Math.max(0, 1 - agl / 75);
+      return Math.max(-2.5, upslope * 0.6 * prox);
+    }
+    const leeCeiling = windId === 'strong' ? 110 : 95;
+    if (agl > leeCeiling) return 0;
+    const prox = Math.max(0, 1 - agl / leeCeiling);
+    const mult = windId === 'strong' ? 1.35 : 1.15;
+    const cap = windId === 'strong' ? -8.2 : -6.2;
+    return Math.max(cap, upslope * mult * prox);
+  }
   return 0;
 }
 

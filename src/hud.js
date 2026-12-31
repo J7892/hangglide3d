@@ -553,6 +553,12 @@ export class FlightHud {
       ctx.fillStyle = '#94e089';
       ctx.fillText('RIDGE LIFT', W * 0.5, alertY + 10);
       alertY += 18;
+    } else if (!varioMode && flying && racer.leeRotor > 0.16) {
+      const blink = Math.floor(performance.now() / 220) % 2 === 0;
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.fillStyle = blink ? '#ff8b5c' : '#e04838';
+      ctx.fillText('LEE SINK — TURBULENCE', W * 0.5, alertY + 10);
+      alertY += 18;
     }
 
     // Launch prompt or transient banner (with dark pill backdrop for contrast)

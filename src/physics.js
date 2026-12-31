@@ -69,6 +69,7 @@ export function createRacer3D(offsetX = 0, cliffY = CLIFF_Y, level = null) {
     activeThermal: null,
     activeSink: null,
     activeRidge: 0,
+    leeRotor: 0,
     buffetAmount: 0,
     groundSpeed: 0,
     landingReport: null,
@@ -338,6 +339,10 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     }
   }
 
+  if (racer.state !== 'flying') {
+    racer.leeRotor = 0;
+  }
+
   if (racer.state === 'flying') {
     const wing = getWingSpecs(racer);
     const slowRange = wing.trimSpeed - wing.stallSpeed;
@@ -351,15 +356,20 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
     const targetRoll = steerInput * wing.maxBank;
     const rollSpeed = Math.abs(steerInput) > 0.02 ? wing.rollRate : wing.rollRate * 1.45;
     racer.roll += (targetRoll - racer.roll) * Math.min(1, dt * rollSpeed * 2.4);
-    // Subtle gust & lee-rotor roll turbulence in stronger winds
-    if (windSpd > 7 || racer.activeRidge < -1.2) {
-      const rotor = racer.activeRidge < -1.2 ? Math.min(1, -racer.activeRidge / 4) * 0.45 : 0;
-      const gustIntensity = Math.max(0, (windSpd - 7) / 14) * 0.22 + rotor;
-      const turb =
+    // Subtle gust & lee-side mountain rotor roll tug (especially low downwind of tall ridges in Mod/Strong wind)
+    if (windSpd > 7 || racer.leeRotor > 0.05) {
+      const gustIntensity = Math.max(0, (windSpd - 7) / 14) * 0.22;
+      const gustTurb =
         Math.sin(elapsedTime * 3.7 + racer.x * 0.02 + racer.z * 0.02) *
         Math.cos(elapsedTime * 2.3 - racer.y * 0.03) *
         gustIntensity;
-      racer.roll = Math.max(-wing.maxBank * 1.08, Math.min(wing.maxBank * 1.08, racer.roll + turb * dt * 2.2));
+      // Distinct layered lee-rotor wing-roll tug (asymmetric puffs that gently tip the wing)
+      const rotorWave =
+        Math.sin(elapsedTime * 4.9 + racer.x * 0.035 - racer.z * 0.028) * 0.65 +
+        Math.sin(elapsedTime * 8.3 + racer.y * 0.05) * 0.35;
+      const rotorTug = racer.leeRotor * rotorWave * 0.48;
+      const totalRollNudge = (gustTurb + rotorTug) * dt * 2.2;
+      racer.roll = Math.max(-wing.maxBank * 1.08, Math.min(wing.maxBank * 1.08, racer.roll + totalRollNudge));
     }
 
     // Real-world Thermal Wing-Tip Bump: brushing a thermal lifts the wingtip closer to the core
@@ -479,6 +489,19 @@ export function updateRacer3D(racer, ctrlKeys, level, controlMode, elapsedTime, 
       const baseSink = trimSink + pitchSink + bankSinkPenalty;
       const ridgeLift = getRidgeEffectAt(level, racer.x, racer.y, racer.z);
       racer.activeRidge = ridgeLift;
+
+      // Track smoothed lee-side mountain rotor turbulence (Moderate / Strong wind, low downwind of ridge)
+      const isLeeWind = level.windLevelId ? level.windLevelId !== 'light' : windSpd >= 4.2;
+      const aglNow = Math.max(0, racer.y - sampleTerrainHeight(racer.x, racer.z, level));
+      const maxLeeAgl = level.realSite ? 180 : 110;
+      const leeThreshold = level.windLevelId === 'strong' ? -1.1 : -1.35;
+      if (isLeeWind && ridgeLift < leeThreshold && aglNow < maxLeeAgl && !racer.activeThermal) {
+        const windFactor = level.windLevelId === 'strong' ? 1.2 : 0.9;
+        const targetRotor = Math.min(1, ((-ridgeLift - 0.8) / 4.2) * windFactor);
+        racer.leeRotor += (targetRotor - racer.leeRotor) * Math.min(1, dt * 4.5);
+      } else {
+        racer.leeRotor = Math.max(0, racer.leeRotor - dt * 2.5);
+      }
 
       // Vertical velocity (+vy is UP!)
       let targetVy = -baseSink + ridgeLift;
